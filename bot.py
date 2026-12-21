@@ -1030,31 +1030,22 @@ def process_updates():
             print("Polling error:", e)
             time.sleep(5)
 
-
 # ================= START BOT =================
 
 if __name__ == "__main__":
+
+    BOT_TOKEN = os.getenv("BOT_TOKEN", "")
+    FD_TOKEN = os.getenv("FD_TOKEN", "")
+
+    if not BOT_TOKEN or not FD_TOKEN:
+        print("Missing BOT_TOKEN or FD_TOKEN environment variable.")
+        raise SystemExit
 
     print("=" * 55)
     print("SUPER FOOTBALL AI - TELEGRAM BOT V1.1")
     print("=" * 55)
 
-    print("\nEnter credentials locally.")
-    print("Never share API tokens in chat.\n")
-
-    BOT_TOKEN = input(
-        "Enter NEW Telegram Bot Token: "
-    ).strip()
-
-    FD_TOKEN = input(
-        "Enter football-data.org API Token: "
-    ).strip()
-
-    if not BOT_TOKEN or not FD_TOKEN:
-        print("Missing credentials. Closing.")
-        raise SystemExit
-
-    print("\nTesting Football API...")
+    print("Testing Football API...")
 
     test = fd_get("/competitions")
 
@@ -1065,24 +1056,18 @@ if __name__ == "__main__":
 
     print("FOOTBALL API CONNECTED!")
 
-    print("\nTesting Telegram Bot...")
+    print("Testing Telegram Bot...")
 
     bot_info = tg_call("getMe")
 
     if not bot_info.get("ok"):
         print("Telegram connection failed.")
-        print("Reason:", bot_info.get("description", "Unknown error"))
-        print("HTTP:", bot_info.get("_http_status", "Not available"))
+        print(bot_info.get("description", "Unknown error"))
         raise SystemExit
 
     bot_username = bot_info.get("result", {}).get("username", "Unknown")
 
     print("BOT CONNECTED:", bot_username)
-
-    print("\n" + "=" * 55)
     print("SUPER FOOTBALL AI BOT IS RUNNING!")
-    print("Open your bot in Telegram and send /start")
-    print("Keep Pydroid running.")
-    print("=" * 55)
 
     process_updates()
