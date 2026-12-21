@@ -36,7 +36,7 @@ COMPETITIONS = {
 app = Flask(__name__)
 session = requests.Session()
 
-FD_TOKEN = ""
+FD_TOKEN = os.getenv("FD_TOKEN", "")
 
 # ============================================================
 # PROFESSIONAL WEBSITE DESIGN
@@ -2314,54 +2314,6 @@ def accuracy():
     )
 
 
-# ============================================================
-# START APPLICATION
-# ============================================================
-
 if __name__ == "__main__":
-
-    print("=" * 55)
-
-    print("SUPER FOOTBALL AI")
-
-    print("ALL IN ONE PROFESSIONAL SYSTEM")
-
-    print("=" * 55)
-
-    print("Enter football-data.org API token locally.")
-
-    FD_TOKEN = input(
-        "football-data.org API token: "
-    ).strip()
-
-    if not FD_TOKEN:
-
-        print("No API token entered. Closing.")
-
-    else:
-
-        test, error = api_get("/competitions")
-
-        if test:
-
-            print("=" * 55)
-
-            print("API CONNECTED SUCCESSFULLY!")
-
-            print("SUPER FOOTBALL AI READY!")
-
-            print("Open browser: http://127.0.0.1:5000")
-
-            print("Keep Pydroid running.")
-
-            print("=" * 55)
-
-            app.run(
-                host="127.0.0.1",
-                port=5000,
-                debug=False
-            )
-
-        else:
-
-            print("API connection failed:", error)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=False)
