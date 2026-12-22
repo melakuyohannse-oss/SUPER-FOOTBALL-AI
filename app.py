@@ -913,8 +913,22 @@ ANALYZE {{ "HEAD TO HEAD" if page=="h2h" else "TEAM FORM" }}
 {% elif page == "live" %}
 
 <div class="card">
+    <h2>🔴 Live Scores</h2>
 
-<h2>🔴 Live Scores</h2>
+    <p class="small">
+        Live football scores from ESPN. Automatically refreshes every 30 seconds.
+    </p>
+
+    <div id="liveStatus" class="loading">
+        Loading live matches...
+    </div>
+
+    <div id="liveMatches"></div>
+
+    <button type="button" onclick="loadLiveScores()">
+        🔄 REFRESH SCORES
+    </button>
+</div>
 
 <p class="small">
 Enter your API-Football key locally.
@@ -1263,9 +1277,80 @@ async function loadFootballNews(){
 
 }
 
+async function loadLiveScores(){
+
+    const status = document.getElementById("liveStatus");
+    const box = document.getElementById("liveMatches");
+
+    if(!status || !box) return;
+
+    status.textContent = "Loading live scores...";
+
+    try{
+
+        const response = await fetch("/api/live");
+        const data = await response.json();
+
+        if(!response.ok){
+            throw new Error(data.error || "Unable to load scores.");
+        }
+
+        box.innerHTML = "";
+
+        if(!data.matches || data.matches.length === 0){
+            status.textContent = "No matches available right now.";
+            return;
+        }
+
+        status.textContent = data.matches.length + " matches found.";
+
+        data.matches.forEach(match => {
+
+            const card = document.createElement("div");
+
+            card.style.cssText =
+                "background:#101f3b;padding:14px;margin:12px 0;border-radius:12px;";
+
+            const league = document.createElement("small");
+            league.textContent = match.league;
+
+            const teams = document.createElement("h3");
+            teams.textContent = match.home + "  vs  " + match.away;
+
+            const score = document.createElement("h2");
+            score.textContent =
+                match.home_score + " - " + match.away_score;
+
+            const gameStatus = document.createElement("p");
+            gameStatus.textContent = match.status;
+
+            card.appendChild(league);
+            card.appendChild(teams);
+            card.appendChild(score);
+            card.appendChild(gameStatus);
+
+            box.appendChild(card);
+
+        });
+
+    }catch(error){
+
+        status.textContent = "Unable to load live scores. Please try again.";
+
+    }
+
+}
+
 document.addEventListener("DOMContentLoaded", () => {
 
     loadTeamDropdowns();
+        if(document.getElementById("liveMatches")){
+
+        loadLiveScores();
+
+        setInterval(loadLiveScores, 30000);
+
+    }
 
     if(document.getElementById("footballNews")){
 
@@ -2278,110 +2363,66 @@ def finished():
         error=err
     )
 
-
 # ============================================================
-# LIVE SCORES
+# LIVE SCORES - FREE ESPN
 # ============================================================
 
-@app.route("/live", methods=["GET", "POST"])
+@app.route("/live")
 def live():
+    return render("live")
 
-    rows = []
-    err = None
 
-    if request.method == "POST":
+@app.route("/api/live")
+def api_live():
 
-        key = request.form.get("api_key", "").strip()
+    url = "https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard"
 
-        if not key:
+    try:
+        response = requests.get(url, timeout=15)
+        response.raise_for_status()
 
-            err = "API-Football key is required."
+        payload = response.json()
+        matches = []
 
-        else:
+        for event in payload.get("events", []):
 
-            try:
+            competitions = event.get("competitions", [])
 
-                r = requests.get(
-                    API_FOOTBALL_URL + "/fixtures",
+            if not competitions:
+                continue
 
-                    headers={
-                        "x-apisports-key": key
-                    },
+            competition = competitions[0]
+            competitors = competition.get("competitors", [])
 
-                    params={
-                        "live": "all"
-                    },
+            home = next(
+                (x for x in competitors if x.get("homeAway") == "home"),
+                {}
+            )
 
-                    timeout=20
-                )
+            away = next(
+                (x for x in competitors if x.get("homeAway") == "away"),
+                {}
+            )
 
-                if r.status_code == 200:
+            status = (competition.get("status") or {}).get("type", {})
 
-                    payload = r.json()
+            matches.append({
+                "league": (event.get("season") or {}).get("name", "Football"),
+                "home": (home.get("team") or {}).get("displayName", "Home"),
+                "away": (away.get("team") or {}).get("displayName", "Away"),
+                "home_score": home.get("score", "-"),
+                "away_score": away.get("score", "-"),
+                "status": status.get("shortDetail") or status.get("detail") or "Scheduled",
+                "state": status.get("state", "pre")
+            })
 
-                    if payload.get("errors"):
+        return jsonify({"matches": matches})
 
-                        err = "Provider returned an API error."
-
-                    else:
-
-                        for m in payload.get("response", []):
-
-                            league = m.get("league", {})
-                            fixture = m.get("fixture", {})
-                            teams = m.get("teams", {})
-                            goals = m.get("goals", {})
-
-                            status = fixture.get("status", {})
-
-                            minute = status.get("elapsed")
-
-                            clock = (
-                                str(minute) + "'"
-                                if minute is not None
-                                else status.get("long", "Live")
-                            )
-
-                            score = (
-                                str(goals.get("home", "-"))
-                                + " - "
-                                + str(goals.get("away", "-"))
-                            )
-
-                            names = (
-                                teams.get("home", {}).get("name", "Home")
-                                + " vs "
-                                + teams.get("away", {}).get("name", "Away")
-                            )
-
-                            rows.append((
-                                names,
-                                league.get("name", ""),
-                                score + " | " + clock
-                            ))
-
-                        if not rows:
-
-                            err = "No live matches returned currently."
-
-                elif r.status_code == 429:
-
-                    err = "API-Football request limit reached."
-
-                else:
-
-                    err = "API-Football HTTP " + str(r.status_code)
-
-            except requests.RequestException:
-
-                err = "Network error while loading live scores."
-
-    return render(
-        "live",
-        rows=rows,
-        error=err
-    )
-
+    except (requests.RequestException, ValueError):
+        return jsonify({
+            "error": "Unable to load ESPN scores right now.",
+            "matches": []
+        }), 502
 
 # ============================================================
 # PREDICTION HISTORY
