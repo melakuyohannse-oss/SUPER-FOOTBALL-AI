@@ -24,6 +24,10 @@ from flask import Flask, request, render_template_string, jsonify
 FOOTBALL_DATA_URL = "https://api.football-data.org/v4"
 API_FOOTBALL_URL = "https://v3.football.api-sports.io"
 
+FD_TOKEN = "2979855844f340bba6d86d23fed5e5a7"
+
+API_FOOTBALL_KEY= "03ef7eb4ea5c167a565f4fb81e83dfc8"
+
 HISTORY_FILE = "super_football_ai_history.json"
 
 COMPETITIONS = {
@@ -55,7 +59,10 @@ NEWS_CACHE = {
 
 NEWS_CACHE_SECONDS = 60
 
-FD_TOKEN = os.getenv("FD_TOKEN", "")
+FD_TOKEN = "2979855844f340bba6d86d23fed5e5a7"
+
+API_FOOTBALL_KEY= "03ef7eb4ea5c167a565f4fb81e83dfc8"
+
 
 # ============================================================
 # PROFESSIONAL WEBSITE DESIGN
@@ -140,11 +147,24 @@ body {
 }
 
 .global {
-    border:1px solid #34558c;
+    border:1px solid #168cff;
     border-radius:30px;
-    padding:10px 14px;
-    color:#e8f3ff;
-    background:#0b1730;
+    padding:11px 17px;
+    color:#ffffff;
+    background:linear-gradient(135deg,#102e59,#075bb5);
+    font-size:13px;
+    font-weight:900;
+    letter-spacing:1px;
+    box-shadow:0 0 15px #087cff55;
+    cursor:pointer;
+    transition:0.25s;
+    white-space:nowrap;
+}
+
+.global:hover {
+    border-color:#00c8ff;
+    box-shadow:0 0 22px #00c8ff88;
+    transform:translateY(-2px);
 }
 
 .hero {
@@ -453,10 +473,40 @@ footer {
 
     </div>
 
-    <div class="global">
-        🌐 GLOBAL⌄
+<button type="button" class="global" id="globalBtn">
+    🌐 GLOBAL <span>⌄</span>
+</button>
+</div>
+<div id="languageMenu" style="display:none;">
+    <div class="language-header">
+        🌐 SELECT LANGUAGE
+        <button type="button" id="closeLanguage">✕</button>
     </div>
 
+    <div class="language-list">
+        <button type="button" data-lang="en">🇬🇧 English</button>
+        <button type="button" data-lang="ar">🇸🇦 العربية</button>
+        <button type="button" data-lang="es">🇪🇸 Español</button>
+        <button type="button" data-lang="pt">🇧🇷 Português</button>
+        <button type="button" data-lang="fr">🇫🇷 Français</button>
+        <button type="button" data-lang="de">🇩🇪 Deutsch</button>
+        <button type="button" data-lang="it">🇮🇹 Italiano</button>
+        <button type="button" data-lang="am">🇪🇹 አማርኛ</button>
+        <button type="button" data-lang="tr">🇹🇷 Türkçe</button>
+        <button type="button" data-lang="nl">🇳🇱 Nederlands</button>
+        <button type="button" data-lang="sw">🇰🇪 Kiswahili</button>
+        <button type="button" data-lang="ha">🇳🇬 Hausa</button>
+        <button type="button" data-lang="hi">🇮🇳 हिन्दी</button>
+        <button type="button" data-lang="bn">🇧🇩 বাংলা</button>
+        <button type="button" data-lang="id">🇮🇩 Bahasa Indonesia</button>
+        <button type="button" data-lang="ja">🇯🇵 日本語</button>
+        <button type="button" data-lang="ko">🇰🇷 한국어</button>
+        <button type="button" data-lang="zh">🇨🇳 中文</button>
+        <button type="button" data-lang="ru">🇷🇺 Русский</button>
+        <button type="button" data-lang="ur">🇵🇰 اردو</button>
+        <button type="button" data-lang="fa">🇮🇷 فارسی</button>
+        <button type="button" data-lang="th">🇹🇭 ไทย</button>
+    </div>
 </div>
 
 <div class="hero">
@@ -1276,6 +1326,217 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 });
+
+// ================= LANGUAGE MENU =================
+
+const translations = {};
+
+const languageNames = {
+    en: "English",
+    ar: "Arabic",
+    es: "Spanish",
+    pt: "Portuguese",
+    fr: "French",
+    de: "German",
+    it: "Italian",
+    am: "Amharic",
+    tr: "Turkish",
+    nl: "Dutch",
+    sw: "Swahili",
+    ha: "Hausa",
+    hi: "Hindi",
+    bn: "Bengali",
+    id: "Indonesian",
+    ja: "Japanese",
+    ko: "Korean",
+    zh: "Chinese",
+    ru: "Russian",
+    ur: "Urdu",
+    fa: "Persian",
+    th: "Thai"
+};
+
+let currentLanguage = localStorage.getItem("selectedLanguage") || "en";
+
+async function translateText(text, language) {
+
+    if (language === "en" || !text.trim()) {
+        return text;
+    }
+
+    const cacheKey = "sfai_" + language + "_" + text;
+
+    const cached = localStorage.getItem(cacheKey);
+
+    if (cached) {
+        return cached;
+    }
+
+    try {
+
+        const response = await fetch(
+            "https://api.mymemory.translated.net/get?q=" +
+            encodeURIComponent(text) +
+            "&langpair=en|" +
+            encodeURIComponent(language)
+        );
+
+        const data = await response.json();
+
+        const translated =
+            data.responseData &&
+            data.responseData.translatedText;
+
+        if (translated) {
+
+            const result = translated;
+
+            try {
+                localStorage.setItem(cacheKey, result);
+            } catch (e) {}
+
+            return result;
+        }
+
+    } catch (error) {
+
+        console.log("Translation error:", error);
+
+    }
+
+    return text;
+}
+
+async function applyLanguage(language) {
+
+    currentLanguage = language;
+
+    localStorage.setItem("selectedLanguage", language);
+
+    document.documentElement.lang = language;
+
+    if (language === "ar" || language === "fa" || language === "ur") {
+        document.documentElement.dir = "rtl";
+    } else {
+        document.documentElement.dir = "ltr";
+    }
+
+    const nodes = [];
+
+    const walker = document.createTreeWalker(
+        document.body,
+        NodeFilter.SHOW_TEXT
+    );
+
+    while (walker.nextNode()) {
+
+        const node = walker.currentNode;
+
+        if (
+            node.nodeValue.trim() &&
+            !node.parentElement.closest("script,style")
+        ) {
+            nodes.push(node);
+        }
+    }
+
+    const originalTexts = nodes.map(node => node.nodeValue);
+
+    for (let i = 0; i < nodes.length; i++) {
+
+        const translated = await translateText(
+            originalTexts[i],
+            language
+        );
+
+        nodes[i].nodeValue = translated;
+
+    }
+
+    const fields = document.querySelectorAll(
+        "input[placeholder], button[title], input[type=submit]"
+    );
+
+    for (const field of fields) {
+
+        if (!field.dataset.originalText) {
+
+            field.dataset.originalText =
+                field.placeholder ||
+                field.value ||
+                field.title ||
+                "";
+
+        }
+
+        const original = field.dataset.originalText;
+
+        if (original) {
+
+            const translated = await translateText(
+                original,
+                language
+            );
+
+            if (field.placeholder) {
+                field.placeholder = translated;
+            } else if (field.value) {
+                field.value = translated;
+            } else if (field.title) {
+                field.title = translated;
+            }
+        }
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+
+    const globalBtn = document.getElementById("globalBtn");
+    const languageMenu = document.getElementById("languageMenu");
+    const closeLanguage = document.getElementById("closeLanguage");
+
+    if (!globalBtn || !languageMenu || !closeLanguage) return;
+
+    globalBtn.addEventListener("click", () => {
+
+        languageMenu.style.display =
+            languageMenu.style.display === "block"
+                ? "none"
+                : "block";
+
+    });
+
+    closeLanguage.addEventListener("click", () => {
+        languageMenu.style.display = "none";
+    });
+
+    document.querySelectorAll("#languageMenu [data-lang]").forEach(button => {
+
+        button.addEventListener("click", async () => {
+
+            const language = button.getAttribute("data-lang");
+
+            languageMenu.style.display = "none";
+
+            button.textContent = "⏳ " + languageNames[language];
+
+            await applyLanguage(language);
+
+            button.textContent =
+                button.getAttribute("data-lang") === language
+                    ? button.textContent
+                    : button.textContent;
+
+        });
+
+    });
+
+    if (currentLanguage !== "en") {
+        applyLanguage(currentLanguage);
+    }
+
+});
+
 </script>
 {% if page == "predict" %}
 <div class="card" style="margin-top:20px;">
