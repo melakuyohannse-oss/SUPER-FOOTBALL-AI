@@ -9,6 +9,10 @@ import json
 import math
 import time
 import requests
+import xml.etree.ElementTree as ET
+import re
+import html
+
 
 from datetime import datetime
 from flask import Flask, request, render_template_string, jsonify
@@ -35,6 +39,21 @@ COMPETITIONS = {
 
 app = Flask(__name__)
 session = requests.Session()
+# ================= FOOTBALL NEWS =================
+
+NEWS_FEEDS = {
+    "BBC Sport": "https://feeds.bbci.co.uk/sport/football/rss.xml",
+    "Sky Sports": "https://www.skysports.com/rss/11095",
+    "The Guardian": "https://www.theguardian.com/football/rss",
+    "ESPN": "https://news.google.com/rss/search?q=site:espn.com/soccer&hl=en-US&gl=US&ceid=US:en"
+}
+
+NEWS_CACHE = {
+    "time": 0,
+    "items": []
+}
+
+NEWS_CACHE_SECONDS = 60
 
 FD_TOKEN = os.getenv("FD_TOKEN", "")
 
@@ -1175,13 +1194,201 @@ async function loadTeamDropdowns(){
 
 }
 
-document.addEventListener("DOMContentLoaded",loadTeamDropdowns);
+async function loadFootballNews(){
 
+    const box = document.getElementById("footballNews");
+    const status = document.getElementById("newsStatus");
+
+    if(!box) return;
+
+    try{
+
+        const response = await fetch("/api/news");
+        const articles = await response.json();
+
+        box.innerHTML = "";
+
+        if(!articles.length){
+            status.textContent = "No football news available right now.";
+            return;
+        }
+
+        status.textContent = "Latest football news";
+
+        articles.forEach(article => {
+
+            const card = document.createElement("div");
+            card.style.cssText = "background:#101f3b;padding:14px;margin:12px 0;border-radius:12px;";
+
+            const title = document.createElement("h3");
+            title.textContent = article.title;
+
+            const summary = document.createElement("p");
+            summary.textContent = article.description || "Read the full story.";
+
+            const source = document.createElement("small");
+            source.textContent = article.source + " • " + article.published;
+
+            const link = document.createElement("a");
+            link.href = article.link;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = "Read Full News →";
+            link.style.cssText = "color:#00c8ff;display:block;margin-top:10px;";
+
+            if(article.image){
+
+                const img = document.createElement("img");
+                img.src = article.image;
+                img.alt = article.title;
+                img.style.cssText = "width:100%;max-height:200px;object-fit:cover;border-radius:10px;";
+
+                card.appendChild(img);
+            }
+
+            card.appendChild(title);
+            card.appendChild(summary);
+            card.appendChild(source);
+            card.appendChild(link);
+
+            box.appendChild(card);
+
+        });
+
+    }catch(error){
+
+        status.textContent = "Unable to load football news. Please try again.";
+
+    }
+
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+
+    loadTeamDropdowns();
+
+    if(document.getElementById("footballNews")){
+
+        loadFootballNews();
+
+        setInterval(loadFootballNews, 60000);
+
+    }
+
+});
 </script>
-
+{% if page == "predict" %}
+<div class="card" style="margin-top:20px;">
+    <h2>🌍 Latest Football News</h2>
+    <div id="newsStatus">Loading latest football news...</div>
+    <div id="footballNews"></div>
+</div>
+{% endif %}
 </body>
 </html>
 """
+# ================= FOOTBALL NEWS FUNCTIONS =================
+
+def clean_news_text(text):
+    if not text:
+        return ""
+
+    text = html.unescape(text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"\s+", " ", text)
+
+    return text.strip()
+
+
+def get_news_image(item):
+    for element in item.iter():
+        tag = element.tag.lower()
+
+        if tag.endswith("thumbnail") or tag.endswith("content"):
+            url = element.attrib.get("url", "")
+            if url.startswith("http"):
+                return url
+
+        if tag.endswith("enclosure"):
+            url = element.attrib.get("url", "")
+            if url.startswith("http"):
+                return url
+
+    return ""
+
+
+def fetch_news():
+    now = time.time()
+
+    if NEWS_CACHE["items"] and now - NEWS_CACHE["time"] < NEWS_CACHE_SECONDS:
+        return NEWS_CACHE["items"]
+
+    news = []
+    seen = set()
+
+    for source, feed_url in NEWS_FEEDS.items():
+        try:
+            response = session.get(feed_url, timeout=12)
+            response.raise_for_status()
+
+            root = ET.fromstring(response.content)
+
+            for item in root.iter():
+                if not (item.tag.lower().endswith("item") or
+                        item.tag.lower().endswith("entry")):
+                    continue
+
+                title = ""
+                link = ""
+                description = ""
+                published = ""
+
+                for child in item:
+                    tag = child.tag.lower()
+
+                    if tag.endswith("title"):
+                        title = clean_news_text(child.text)
+
+                    elif tag.endswith("link"):
+                        link = child.attrib.get("href", "") or (child.text or "")
+
+                    elif tag.endswith("description") or tag.endswith("summary"):
+                        description = clean_news_text(child.text)
+
+                    elif tag.endswith("pubdate") or tag.endswith("published"):
+                        published = clean_news_text(child.text)
+
+                if not title or not link or link in seen:
+                    continue
+
+                if not link.startswith("http"):
+                    continue
+
+                seen.add(link)
+
+                news.append({
+                    "title": title,
+                    "link": link,
+                    "description": description[:300],
+                    "source": source,
+                    "published": published,
+                    "image": get_news_image(item)
+                })
+
+        except Exception as e:
+            print("NEWS ERROR:", source, e)
+
+    news.sort(key=lambda x: x["published"], reverse=True)
+
+    NEWS_CACHE["time"] = now
+    NEWS_CACHE["items"] = news[:40]
+
+    return NEWS_CACHE["items"]
+
+
+@app.route("/api/news")
+def api_news():
+    return jsonify(fetch_news())
 
 # ============================================================
 # API CONNECTION
