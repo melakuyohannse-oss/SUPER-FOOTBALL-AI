@@ -47,6 +47,14 @@ ADMIN_PASSWORD = os.getenv("SUPER_FOOTBALL_ADMIN_PASSWORD", "")
 
 app = Flask(__name__)
 
+@app.route("/google8a3dbdc6e20be67c.html")
+def google_site_verification():
+    return (
+        "google-site-verification: google8a3dbdc6e20be67c.html",
+        200,
+        {"Content-Type": "text/html; charset=utf-8"}
+    )
+
 app.secret_key = os.getenv(
     "SUPER_FOOTBALL_SECRET_KEY",
     "CHANGE-THIS-TO-A-LONG-RANDOM-SECRET-KEY"
