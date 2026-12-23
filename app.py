@@ -1664,6 +1664,41 @@ def form_stats(team_id, limit=10, venue=None):
         "avg_ga": ga / n
     }, None
 
+# ============================================================
+# UNIFIED FOOTBALL DATA BRIDGE
+# ============================================================
+
+def get_team_name_for_openfootball(team_id):
+
+    try:
+        data, err = api_get(
+            "/teams/" + str(team_id)
+        )
+
+        if not data:
+            return None
+
+        return (
+            data.get("name")
+            or data.get("shortName")
+        )
+
+    except Exception as e:
+        print("Team name error:", e)
+        return None
+        
+def get_unified_team_history(team_id, league="en.1", season="2025-26"):
+
+    team_name = get_team_name_for_openfootball(team_id)
+
+    if not team_name:
+        return []
+
+    return openfootball_team_history(
+        team_name,
+        league,
+        season
+    )
 
 # ============================================================
 # POISSON AI PREDICTION ENGINE
@@ -1677,7 +1712,7 @@ def pois(lam, goals):
     return math.exp(-lam) * (lam ** goals) / math.factorial(goals)
 
 
-def predict(home_id, away_id):
+def predict(home_id, away_id, use_openfootball=True):
 
     if str(home_id) == str(away_id):
         return None, "Choose two different teams."
@@ -1691,6 +1726,13 @@ def predict(home_id, away_id):
 
     if err:
         return None, "Away team: " + err
+    if use_openfootball:
+
+        home_history = get_unified_team_history(home_id)
+        away_history = get_unified_team_history(away_id)
+
+        print("Home matches:", len(home_history))
+        print("Away matches:", len(away_history))        
 
     hx = max(
         0.15,
@@ -2560,8 +2602,169 @@ def accuracy():
         error=err
 
     )
+# ============================================================
+# OPENFOOTBALL FREE DATA
+# ============================================================
 
+OPENFOOTBALL_BASE = (
+    "https://raw.githubusercontent.com/"
+    "openfootball/football.json/master"
+)
 
+@app.route("/api/openfootball")
+def api_openfootball():
+
+    season = request.args.get("season", "2026-27")
+    league = request.args.get("league", "en.1")
+
+    allowed_leagues = [
+        "en.1", "de.1", "es.1", "it.1", "fr.1"
+    ]
+
+    if league not in allowed_leagues:
+        return jsonify({
+            "error": "Unsupported league."
+        }), 400
+
+    url = f"{OPENFOOTBALL_BASE}/{season}/{league}.json"
+
+    try:
+        response = session.get(url, timeout=15)
+        response.raise_for_status()
+
+        data = response.json()
+
+        return jsonify({
+            "source": "OpenFootball",
+            "league": data.get("name", league),
+            "matches": data.get("matches", [])
+        })
+
+    except Exception as e:
+        return jsonify({
+            "error": "OpenFootball data unavailable.",
+            "details": str(e)
+        }), 502
+# ============================================================
+# OPENFOOTBALL AI DATA HELPER
+# ============================================================
+
+def openfootball_team_history(team_name, league="en.1", season="2025-26"):
+
+    try:
+        url = (
+            f"{OPENFOOTBALL_BASE}/"
+            f"{season}/{league}.json"
+        )
+
+        response = session.get(url, timeout=15)
+        response.raise_for_status()
+
+        matches = response.json().get("matches", [])
+        results = []
+
+        search_name = team_name.lower().replace(" fc", "").strip()
+
+        for match in matches:
+
+            home = match.get("team1", "")
+            away = match.get("team2", "")
+
+            home_name = home.lower().replace(" fc", "").strip()
+            away_name = away.lower().replace(" fc", "").strip()
+
+            if search_name not in (home_name, away_name):
+                continue
+
+            score_data = match.get("score", {})
+
+            if isinstance(score_data, dict):
+                score = score_data.get("ft", [])
+            else:
+                score = score_data
+
+            if not isinstance(score, list) or len(score) != 2:
+                continue
+
+            results.append({
+                "date": match.get("date"),
+                "home": home,
+                "away": away,
+                "score": score
+            })
+
+        return results
+
+    except Exception as e:
+        print("OpenFootball error:", e)
+        return []
+ # ============================================================
+# OPENFOOTBALL TEAM ANALYSIS
+# ============================================================
+
+def openfootball_team_stats(team_name, league="en.1", season="2025-26"):
+
+    matches = openfootball_team_history(
+        team_name, league, season
+    )
+
+    played = 0
+    goals_for = 0
+    goals_against = 0
+    wins = 0
+    draws = 0
+    losses = 0
+
+    for match in matches:
+
+        home_goals = int(match["score"][0])
+        away_goals = int(match["score"][1])
+
+        if match["home"].lower() == team_name.lower():
+            gf = home_goals
+            ga = away_goals
+        else:
+            gf = away_goals
+            ga = home_goals
+
+        played += 1
+        goals_for += gf
+        goals_against += ga
+
+        if gf > ga:
+            wins += 1
+        elif gf == ga:
+            draws += 1
+        else:
+            losses += 1
+
+    return {
+        "team": team_name,
+        "played": played,
+        "wins": wins,
+        "draws": draws,
+        "losses": losses,
+        "goals_for": goals_for,
+        "goals_against": goals_against,
+        "average_goals": round(goals_for / played, 2) if played else 0
+    }
+    
+@app.route("/api/openfootball/stats")
+def api_openfootball_stats():
+
+    team = request.args.get("team", "Arsenal")
+    league = request.args.get("league", "en.1")
+    season = request.args.get("season", "2025-26")
+
+    stats = openfootball_team_stats(
+        team, league, season
+    )
+
+    return jsonify({
+        "source": "OpenFootball",
+        "stats": stats
+    })                  
+    
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port, debug=False)
