@@ -1,7 +1,7 @@
 # ============================================================
 # SUPER FOOTBALL AI
-# COMPLETE ALL-IN-ONE FLASK WEB APP
-# Pydroid 3 Compatible
+# COMPLETE ALL-IN-ONE FLASK WEB APP + ADMIN ANALYTICS
+# PYDROID 3 COMPATIBLE
 # ============================================================
 
 import os
@@ -10,11 +10,18 @@ import math
 import time
 import re
 import html
+import sqlite3
+import uuid
+import hmac
 import requests
 import xml.etree.ElementTree as ET
 
-from datetime import datetime
-from flask import Flask, request, render_template_string, jsonify
+from datetime import datetime, timedelta
+from functools import wraps
+from flask import (
+    Flask, request, render_template_string, jsonify,
+    g, redirect, url_for, session as login_session
+)
 
 # ============================================================
 # CONFIGURATION
@@ -29,7 +36,23 @@ OPENFOOTBALL_BASE = (
 
 HISTORY_FILE = "super_football_ai_history.json"
 
+ANALYTICS_DB = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "super_football_analytics.db"
+)
+
 FD_TOKEN = os.getenv("FD_TOKEN", "")
+
+ADMIN_PASSWORD = os.getenv("SUPER_FOOTBALL_ADMIN_PASSWORD", "")
+
+app = Flask(__name__)
+
+app.secret_key = os.getenv(
+    "SUPER_FOOTBALL_SECRET_KEY",
+    "CHANGE-THIS-TO-A-LONG-RANDOM-SECRET-KEY"
+)
+
+LIVE_TIMEOUT_SECONDS = 90
 
 COMPETITIONS = {
     "PL": "Premier League",
@@ -50,12 +73,775 @@ OPENFOOTBALL_COMPETITIONS = {
     "FL1": "fr.1"
 }
 
-app = Flask(__name__)
-
 session = requests.Session()
 session.headers.update({
     "User-Agent": "SUPER-FOOTBALL-AI/1.0"
 })
+
+# ============================================================
+# ANALYTICS DATABASE
+# ============================================================
+
+def analytics_now():
+    return datetime.now().replace(
+        microsecond=0
+    ).isoformat(sep=" ")
+
+
+def analytics_db():
+
+    connection = sqlite3.connect(
+        ANALYTICS_DB,
+        timeout=10
+    )
+
+    connection.row_factory = sqlite3.Row
+
+    return connection
+
+
+def init_analytics():
+
+    connection = analytics_db()
+
+    try:
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS visitors (
+                visitor_id TEXT PRIMARY KEY,
+                first_seen TEXT NOT NULL,
+                last_seen TEXT NOT NULL,
+                device TEXT NOT NULL DEFAULT 'Unknown'
+            )
+        """)
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS page_views (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                visitor_id TEXT NOT NULL,
+                path TEXT NOT NULL,
+                viewed_at TEXT NOT NULL
+            )
+        """)
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS search_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                visitor_id TEXT NOT NULL,
+                category TEXT NOT NULL,
+                term TEXT NOT NULL,
+                searched_at TEXT NOT NULL
+            )
+        """)
+
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_page_views_date
+            ON page_views(viewed_at)
+        """)
+
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_page_views_visitor
+            ON page_views(visitor_id)
+        """)
+
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_search_date
+            ON search_events(searched_at)
+        """)
+
+        connection.commit()
+
+    finally:
+        connection.close()
+
+
+def analytics_device():
+
+    user_agent = request.headers.get(
+        "User-Agent", ""
+    ).lower()
+
+    if "tablet" in user_agent or "ipad" in user_agent:
+        return "Tablet"
+
+    if any(x in user_agent for x in [
+        "mobile", "android", "iphone"
+    ]):
+        return "Mobile"
+
+    return "Desktop"
+
+
+@app.before_request
+def analytics_before_request():
+
+    visitor_id = request.cookies.get("sfai_visitor")
+
+    if not visitor_id or len(visitor_id) > 80:
+        visitor_id = str(uuid.uuid4())
+
+    g.analytics_visitor_id = visitor_id
+
+    try:
+
+        now = analytics_now()
+        device = analytics_device()
+
+        connection = analytics_db()
+
+        connection.execute("""
+            INSERT INTO visitors (
+                visitor_id,
+                first_seen,
+                last_seen,
+                device
+            )
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(visitor_id)
+            DO UPDATE SET
+                last_seen = excluded.last_seen,
+                device = excluded.device
+        """, (
+            visitor_id,
+            now,
+            now,
+            device
+        ))
+
+        # Track normal website pages only.
+        # API calls, admin pages and static files are excluded.
+
+        if (
+            request.method == "GET"
+            and not request.path.startswith("/api/")
+            and not request.path.startswith("/admin")
+            and not request.path.startswith("/static/")
+        ):
+
+            connection.execute("""
+                INSERT INTO page_views (
+                    visitor_id,
+                    path,
+                    viewed_at
+                )
+                VALUES (?, ?, ?)
+            """, (
+                visitor_id,
+                request.path[:250],
+                now
+            ))
+
+        connection.commit()
+        connection.close()
+
+    except Exception as e:
+        print("ANALYTICS ERROR:", e)
+
+
+@app.after_request
+def analytics_after_request(response):
+
+    try:
+
+        if hasattr(g, "analytics_visitor_id"):
+
+            response.set_cookie(
+                "sfai_visitor",
+                g.analytics_visitor_id,
+                max_age=31536000,
+                httponly=True,
+                samesite="Lax",
+                secure=request.is_secure
+            )
+
+    except Exception as e:
+        print("ANALYTICS COOKIE ERROR:", e)
+
+    return response
+
+
+def record_search(category, term):
+
+    try:
+
+        visitor_id = getattr(
+            g,
+            "analytics_visitor_id",
+            None
+        )
+
+        if not visitor_id:
+            return
+
+        category = str(category)[:80]
+        term = str(term)[:250]
+
+        connection = analytics_db()
+
+        connection.execute("""
+            INSERT INTO search_events (
+                visitor_id,
+                category,
+                term,
+                searched_at
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            visitor_id,
+            category,
+            term,
+            analytics_now()
+        ))
+
+        connection.commit()
+        connection.close()
+
+    except Exception as e:
+        print("SEARCH ANALYTICS ERROR:", e)
+
+
+@app.route("/api/analytics/heartbeat", methods=["POST"])
+def analytics_heartbeat():
+
+    return jsonify({
+        "ok": True,
+        "time": analytics_now()
+    })
+
+
+# ============================================================
+# ADMIN LOGIN AND DASHBOARD
+# ============================================================
+
+ADMIN_LOGIN_PAGE = r"""
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SUPER FOOTBALL AI - Admin Login</title>
+<style>
+*{box-sizing:border-box}
+body{
+    margin:0;
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:#030817;
+    color:white;
+    font-family:Arial,sans-serif;
+    padding:15px
+}
+.login{
+    width:100%;
+    max-width:400px;
+    background:#102342;
+    border:1px solid #28466d;
+    border-radius:20px;
+    padding:25px;
+    box-shadow:0 15px 50px #0008
+}
+h1{text-align:center;color:#00c8ff;font-size:23px}
+p{text-align:center;color:#9fb2d0;font-size:13px}
+input{
+    width:100%;
+    padding:15px;
+    margin-top:15px;
+    border-radius:10px;
+    border:1px solid #35547c;
+    background:#061329;
+    color:white;
+    font-size:16px
+}
+button{
+    width:100%;
+    padding:15px;
+    margin-top:15px;
+    border:0;
+    border-radius:10px;
+    background:linear-gradient(100deg,#087cff,#00c8ff);
+    color:#001326;
+    font-weight:bold;
+    font-size:15px
+}
+.error{
+    background:#512532;
+    color:#ffdce3;
+    padding:12px;
+    border-radius:10px;
+    margin-top:15px
+}
+</style>
+</head>
+<body>
+<div class="login">
+<h1>♛ SUPER FOOTBALL AI</h1>
+<p>ADMIN CONTROL PANEL</p>
+
+{% if error %}
+<div class="error">{{error}}</div>
+{% endif %}
+
+<form method="post">
+<input
+    type="password"
+    name="password"
+    placeholder="Admin Password"
+    required
+>
+<button type="submit">LOGIN TO DASHBOARD</button>
+</form>
+</div>
+</body>
+</html>
+"""
+
+
+ADMIN_DASHBOARD = r"""
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="30">
+<title>SUPER FOOTBALL AI - Admin Dashboard</title>
+
+<style>
+:root{
+    --bg:#030817;
+    --panel:#0b1730;
+    --card:#102342;
+    --blue:#087cff;
+    --cyan:#00c8ff;
+    --gold:#f7bd32;
+    --text:#f5f8ff;
+    --muted:#9fb2d0;
+    --line:#233b62;
+}
+*{box-sizing:border-box}
+body{
+    margin:0;
+    background:radial-gradient(ellipse at 50% 0%,#102b60 0,#030817 55%);
+    color:var(--text);
+    font-family:Arial,sans-serif
+}
+.wrap{
+    max-width:1200px;
+    margin:auto;
+    padding:15px
+}
+.header{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:10px;
+    flex-wrap:wrap;
+    margin-bottom:20px
+}
+.brand{
+    font-size:22px;
+    font-weight:900;
+    color:var(--cyan)
+}
+.logout{
+    background:#512532;
+    color:white;
+    border:1px solid #a34c60;
+    padding:11px 16px;
+    border-radius:10px;
+    font-weight:bold
+}
+h2{
+    color:#68ddff;
+    font-size:19px;
+    margin-top:25px
+}
+.grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+    gap:12px
+}
+.metric{
+    background:linear-gradient(145deg,#102342,#09172e);
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:18px
+}
+.metric span{
+    color:var(--muted);
+    font-size:13px
+}
+.metric strong{
+    display:block;
+    font-size:30px;
+    margin-top:12px;
+    color:var(--cyan)
+}
+.card{
+    background:linear-gradient(145deg,#102342,#09172e);
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:16px;
+    margin-top:15px;
+    overflow:hidden
+}
+.table-wrap{overflow-x:auto}
+table{
+    width:100%;
+    min-width:500px;
+    border-collapse:collapse;
+    font-size:13px
+}
+th,td{
+    padding:12px 9px;
+    border-bottom:1px solid #2b405a;
+    text-align:left
+}
+th{color:#68ddff}
+td{color:#e2edff}
+.muted{color:var(--muted);font-size:12px}
+.pill{
+    display:inline-block;
+    padding:5px 9px;
+    border-radius:20px;
+    background:#123b63;
+    color:#7be5ff;
+    font-size:11px
+}
+.footer{
+    text-align:center;
+    color:#7188a9;
+    font-size:12px;
+    padding:25px
+}
+@media(max-width:520px){
+    .wrap{padding:9px}
+    .metric strong{font-size:25px}
+}
+</style>
+</head>
+
+<body>
+<div class="wrap">
+
+<div class="header">
+    <div class="brand">♛ SUPER FOOTBALL AI | ADMIN</div>
+
+    <form method="post" action="/admin/logout">
+        <button class="logout">LOGOUT</button>
+    </form>
+</div>
+
+<p class="muted">
+    Website analytics dashboard • Automatically refreshes every 30 seconds
+</p>
+
+<h2>📊 VISITOR ANALYTICS</h2>
+
+<div class="grid">
+
+<div class="metric">
+<span>Total Visitors</span>
+<strong>{{total_visitors}}</strong>
+</div>
+
+<div class="metric">
+<span>Live Visitors</span>
+<strong>{{live_visitors}}</strong>
+</div>
+
+<div class="metric">
+<span>Today's Visitors</span>
+<strong>{{today_visitors}}</strong>
+</div>
+
+<div class="metric">
+<span>Today's Page Views</span>
+<strong>{{today_views}}</strong>
+</div>
+
+<div class="metric">
+<span>Last 7 Days Visitors</span>
+<strong>{{week_visitors}}</strong>
+</div>
+
+<div class="metric">
+<span>Last 30 Days Visitors</span>
+<strong>{{month_visitors}}</strong>
+</div>
+
+</div>
+
+<h2>📄 MOST VISITED PAGES</h2>
+<div class="card">
+<div class="table-wrap">
+<table>
+<tr><th>Page</th><th>Page Views</th></tr>
+{% for item in top_pages %}
+<tr>
+<td>{{item.path}}</td>
+<td>{{item.total}}</td>
+</tr>
+{% else %}
+<tr><td colspan="2">No page data yet.</td></tr>
+{% endfor %}
+</table>
+</div>
+</div>
+
+<h2>🔎 MOST SEARCHED ITEMS</h2>
+<div class="card">
+<div class="table-wrap">
+<table>
+<tr><th>Category</th><th>Search / Selection</th><th>Times</th></tr>
+{% for item in top_searches %}
+<tr>
+<td>{{item.category}}</td>
+<td>{{item.term}}</td>
+<td>{{item.total}}</td>
+</tr>
+{% else %}
+<tr><td colspan="3">No search data yet.</td></tr>
+{% endfor %}
+</table>
+</div>
+</div>
+
+<h2>📱 DEVICES</h2>
+<div class="card">
+<div class="table-wrap">
+<table>
+<tr><th>Device</th><th>Visitors</th></tr>
+{% for item in devices %}
+<tr>
+<td>{{item.device}}</td>
+<td>{{item.total}}</td>
+</tr>
+{% else %}
+<tr><td colspan="2">No device data yet.</td></tr>
+{% endfor %}
+</table>
+</div>
+</div>
+
+<h2>🕒 RECENT PAGE ACTIVITY</h2>
+<div class="card">
+<div class="table-wrap">
+<table>
+<tr>
+<th>Time</th>
+<th>Page</th>
+<th>Device</th>
+</tr>
+{% for item in recent %}
+<tr>
+<td>{{item.viewed_at}}</td>
+<td>{{item.path}}</td>
+<td><span class="pill">{{item.device}}</span></td>
+</tr>
+{% else %}
+<tr><td colspan="3">No activity yet.</td></tr>
+{% endfor %}
+</table>
+</div>
+</div>
+
+<div class="footer">
+SUPER FOOTBALL AI ADMIN ANALYTICS<br>
+Visitor tracking uses anonymous browser identifiers. IP addresses are not stored.
+</div>
+
+</div>
+</body>
+</html>
+"""
+
+
+def admin_required(function):
+
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+
+        if not login_session.get("sfai_admin"):
+            return redirect(url_for("admin_login"))
+
+        return function(*args, **kwargs)
+
+    return wrapper
+
+
+@app.route("/admin", methods=["GET", "POST"])
+def admin_login():
+
+    if not ADMIN_PASSWORD:
+
+        return render_template_string(
+            ADMIN_LOGIN_PAGE,
+            error=(
+                "Admin password is not configured. "
+                "Set SUPER_FOOTBALL_ADMIN_PASSWORD first."
+            )
+        )
+
+    if request.method == "POST":
+
+        supplied = request.form.get(
+            "password", ""
+        )
+
+        if hmac.compare_digest(
+            str(supplied),
+            str(ADMIN_PASSWORD)
+        ):
+
+            login_session["sfai_admin"] = True
+
+            return redirect(
+                url_for("admin_dashboard")
+            )
+
+        return render_template_string(
+            ADMIN_LOGIN_PAGE,
+            error="Incorrect password."
+        )
+
+    return render_template_string(
+        ADMIN_LOGIN_PAGE,
+        error=""
+    )
+
+
+@app.route("/admin/logout", methods=["POST"])
+def admin_logout():
+
+    login_session.pop("sfai_admin", None)
+
+    return redirect(url_for("admin_login"))
+
+
+@app.route("/admin/dashboard")
+@admin_required
+def admin_dashboard():
+
+    now = datetime.now()
+
+    today_start = now.replace(
+        hour=0,
+        minute=0,
+        second=0,
+        microsecond=0
+    ).isoformat(sep=" ")
+
+    live_start = (
+        now - timedelta(seconds=LIVE_TIMEOUT_SECONDS)
+    ).isoformat(sep=" ")
+
+    week_start = (
+        now - timedelta(days=7)
+    ).isoformat(sep=" ")
+
+    month_start = (
+        now - timedelta(days=30)
+    ).isoformat(sep=" ")
+
+    connection = analytics_db()
+
+    try:
+
+        total_visitors = connection.execute("""
+            SELECT COUNT(*) AS total
+            FROM visitors
+        """).fetchone()["total"]
+
+        live_visitors = connection.execute("""
+            SELECT COUNT(*) AS total
+            FROM visitors
+            WHERE last_seen >= ?
+        """, (live_start,)).fetchone()["total"]
+
+        today_visitors = connection.execute("""
+            SELECT COUNT(DISTINCT visitor_id) AS total
+            FROM page_views
+            WHERE viewed_at >= ?
+        """, (today_start,)).fetchone()["total"]
+
+        today_views = connection.execute("""
+            SELECT COUNT(*) AS total
+            FROM page_views
+            WHERE viewed_at >= ?
+        """, (today_start,)).fetchone()["total"]
+
+        week_visitors = connection.execute("""
+            SELECT COUNT(DISTINCT visitor_id) AS total
+            FROM page_views
+            WHERE viewed_at >= ?
+        """, (week_start,)).fetchone()["total"]
+
+        month_visitors = connection.execute("""
+            SELECT COUNT(DISTINCT visitor_id) AS total
+            FROM page_views
+            WHERE viewed_at >= ?
+        """, (month_start,)).fetchone()["total"]
+
+        top_pages = connection.execute("""
+            SELECT
+                path,
+                COUNT(*) AS total
+            FROM page_views
+            GROUP BY path
+            ORDER BY total DESC
+            LIMIT 20
+        """).fetchall()
+
+        top_searches = connection.execute("""
+            SELECT
+                category,
+                term,
+                COUNT(*) AS total
+            FROM search_events
+            GROUP BY category, term
+            ORDER BY total DESC
+            LIMIT 30
+        """).fetchall()
+
+        devices = connection.execute("""
+            SELECT
+                device,
+                COUNT(*) AS total
+            FROM visitors
+            GROUP BY device
+            ORDER BY total DESC
+        """).fetchall()
+
+        recent = connection.execute("""
+            SELECT
+                p.path,
+                p.viewed_at,
+                v.device
+            FROM page_views p
+            LEFT JOIN visitors v
+                ON p.visitor_id = v.visitor_id
+            ORDER BY p.id DESC
+            LIMIT 50
+        """).fetchall()
+
+    finally:
+        connection.close()
+
+    return render_template_string(
+        ADMIN_DASHBOARD,
+        total_visitors=total_visitors,
+        live_visitors=live_visitors,
+        today_visitors=today_visitors,
+        today_views=today_views,
+        week_visitors=week_visitors,
+        month_visitors=month_visitors,
+        top_pages=top_pages,
+        top_searches=top_searches,
+        devices=devices,
+        recent=recent
+    )
+
 
 # ============================================================
 # CACHE
@@ -933,7 +1719,25 @@ async function loadLiveScores(){
     }
 }
 
+/* VISITOR ANALYTICS HEARTBEAT */
+
+async function analyticsHeartbeat(){
+
+    try{
+
+        await fetch(
+            "/api/analytics/heartbeat",
+            {
+                method:"POST",
+                credentials:"same-origin"
+            }
+        );
+
+    }catch(e){}
+}
+
 document.addEventListener("DOMContentLoaded",()=>{
+
     loadTeamDropdowns();
 
     if(document.getElementById("liveMatches")){
@@ -945,6 +1749,10 @@ document.addEventListener("DOMContentLoaded",()=>{
         loadFootballNews();
         setInterval(loadFootballNews,60000);
     }
+
+    analyticsHeartbeat();
+    setInterval(analyticsHeartbeat,20000);
+
 });
 </script>
 </body>
@@ -1596,8 +2404,6 @@ def predict(
             competition
         )
 
-    # Home team data selection
-
     if home_fd and home_of:
 
         home_gf = (
@@ -1623,8 +2429,6 @@ def predict(
     else:
 
         return None, "Home team: " + str(home_error)
-
-    # Away team data selection
 
     if away_fd and away_of:
 
@@ -1652,8 +2456,6 @@ def predict(
 
         return None, "Away team: " + str(away_error)
 
-    # Accurate source tracking
-
     data_sources = []
 
     if home_fd or away_fd:
@@ -1661,8 +2463,6 @@ def predict(
 
     if home_of or away_of:
         data_sources.append("OpenFootball")
-
-    # Expected goals
 
     home_xg = max(
         0.15,
@@ -1673,8 +2473,6 @@ def predict(
         0.15,
         (away_gf + home_ga) / 2
     )
-
-    # Poisson score grid
 
     grid = [
         (
@@ -1946,6 +2744,16 @@ def index():
 
                 if prediction:
 
+                    record_search(
+                        "Match Prediction",
+                        COMPETITIONS.get(comp, comp)
+                    )
+
+                    record_search(
+                        "Teams",
+                        home_name + " vs " + away_name
+                    )
+
                     save_prediction(
                         comp,
                         team_map[home_id],
@@ -2038,6 +2846,15 @@ def multiple():
 
                 if prediction:
 
+                    record_search(
+                        "Multiple Match",
+                        COMPETITIONS.get(comp, comp)
+                        + ": "
+                        + home_name
+                        + " vs "
+                        + away_name
+                    )
+
                     save_prediction(
                         comp,
                         team_map[home_id],
@@ -2115,6 +2932,13 @@ def team():
                 err = "Please select a valid team."
 
             else:
+
+                record_search(
+                    "Team Form",
+                    COMPETITIONS.get(comp, comp)
+                    + ": "
+                    + team_map[team_id]["name"]
+                )
 
                 stats, err = form_stats(team_id)
 
@@ -2196,6 +3020,15 @@ def h2h():
 
             else:
 
+                record_search(
+                    "Head To Head",
+                    COMPETITIONS.get(comp, comp)
+                    + ": "
+                    + team_ids[team_a]
+                    + " vs "
+                    + team_ids[team_b]
+                )
+
                 matches, err = finished_for_team(team_a)
 
                 if matches is not None:
@@ -2271,6 +3104,11 @@ def table():
 
         if data:
 
+            record_search(
+                "League Table",
+                COMPETITIONS.get(comp, comp)
+            )
+
             standings = data.get("standings", [])
 
             total = next(
@@ -2339,6 +3177,11 @@ def finished():
         )
 
         if data:
+
+            record_search(
+                "Finished Matches",
+                COMPETITIONS.get(comp, comp)
+            )
 
             for match in data.get("matches", []):
 
@@ -2612,6 +3455,8 @@ def accuracy():
 # ============================================================
 # APPLICATION START
 # ============================================================
+
+init_analytics()
 
 if __name__ == "__main__":
 
