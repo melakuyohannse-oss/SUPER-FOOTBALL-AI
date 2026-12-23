@@ -1,6 +1,6 @@
 # ============================================================
 # SUPER FOOTBALL AI
-# ALL IN ONE PROFESSIONAL WEB APP
+# COMPLETE ALL-IN-ONE FLASK WEB APP
 # Pydroid 3 Compatible
 # ============================================================
 
@@ -8,11 +8,10 @@ import os
 import json
 import math
 import time
-import requests
-import xml.etree.ElementTree as ET
 import re
 import html
-
+import requests
+import xml.etree.ElementTree as ET
 
 from datetime import datetime
 from flask import Flask, request, render_template_string, jsonify
@@ -22,9 +21,15 @@ from flask import Flask, request, render_template_string, jsonify
 # ============================================================
 
 FOOTBALL_DATA_URL = "https://api.football-data.org/v4"
-API_FOOTBALL_URL = "https://v3.football.api-sports.io"
+
+OPENFOOTBALL_BASE = (
+    "https://raw.githubusercontent.com/"
+    "openfootball/football.json/master"
+)
 
 HISTORY_FILE = "super_football_ai_history.json"
+
+FD_TOKEN = os.getenv("FD_TOKEN", "")
 
 COMPETITIONS = {
     "PL": "Premier League",
@@ -37,42 +42,62 @@ COMPETITIONS = {
     "DED": "Eredivisie"
 }
 
-app = Flask(__name__)
-session = requests.Session()
-# ================= FOOTBALL NEWS =================
-
-NEWS_FEEDS = {
-    "BBC Sport": "https://feeds.bbci.co.uk/sport/football/rss.xml",
-    "Sky Sports": "https://www.skysports.com/rss/11095",
-    "The Guardian": "https://www.theguardian.com/football/rss",
-    "ESPN": "https://news.google.com/rss/search?q=site:espn.com/soccer&hl=en-US&gl=US&ceid=US:en"
+OPENFOOTBALL_COMPETITIONS = {
+    "PL": "en.1",
+    "BL1": "de.1",
+    "PD": "es.1",
+    "SA": "it.1",
+    "FL1": "fr.1"
 }
+
+app = Flask(__name__)
+
+session = requests.Session()
+session.headers.update({
+    "User-Agent": "SUPER-FOOTBALL-AI/1.0"
+})
+
+# ============================================================
+# CACHE
+# ============================================================
+
+OPENFOOTBALL_CACHE = {}
+OPENFOOTBALL_CACHE_SECONDS = 1800
 
 NEWS_CACHE = {
     "time": 0,
     "items": []
 }
 
-NEWS_CACHE_SECONDS = 60
-
-FD_TOKEN = os.getenv("FD_TOKEN", "")
+NEWS_CACHE_SECONDS = 300
 
 # ============================================================
-# PROFESSIONAL WEBSITE DESIGN
+# FOOTBALL NEWS SOURCES
+# ============================================================
+
+NEWS_FEEDS = {
+    "BBC Sport": "https://feeds.bbci.co.uk/sport/football/rss.xml",
+    "Sky Sports": "https://www.skysports.com/rss/11095",
+    "The Guardian": "https://www.theguardian.com/football/rss",
+    "ESPN": (
+        "https://news.google.com/rss/search?"
+        "q=site:espn.com/soccer&hl=en-US&gl=US&ceid=US:en"
+    )
+}
+
+# ============================================================
+# WEBSITE TEMPLATE
 # ============================================================
 
 PAGE = r"""
 <!DOCTYPE html>
 <html lang="en">
 <head>
-
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-
 <title>SUPER FOOTBALL AI</title>
 
 <style>
-
 :root {
     --bg:#030817;
     --panel:#0b1730;
@@ -85,17 +110,11 @@ PAGE = r"""
     --line:#233b62;
 }
 
-* {
-    box-sizing:border-box;
-}
+* { box-sizing:border-box; }
 
 body {
     margin:0;
-    background:radial-gradient(
-        ellipse at 50% 0%,
-        #102b60 0,
-        #030817 55%
-    );
+    background:radial-gradient(ellipse at 50% 0%,#102b60 0,#030817 55%);
     color:var(--text);
     font-family:Arial,sans-serif;
 }
@@ -126,7 +145,6 @@ body {
 .crown {
     font-size:45px;
     color:var(--gold);
-    filter:drop-shadow(0 0 8px #f7bd3280);
 }
 
 .brandname {
@@ -135,50 +153,40 @@ body {
     font-style:italic;
 }
 
-.brandname span {
-    color:var(--cyan);
-}
+.brandname span { color:var(--cyan); }
 
 .global {
     border:1px solid #34558c;
     border-radius:30px;
     padding:10px 14px;
-    color:#e8f3ff;
     background:#0b1730;
 }
 
 .hero {
-    overflow:hidden;
     border:1px solid #174a91;
     border-radius:22px;
     background:#06132b;
-    box-shadow:0 10px 40px #00143c99;
     text-align:center;
+    overflow:hidden;
+    box-shadow:0 10px 40px #00143c99;
 }
 
 .hero-fallback {
-    padding:55px 15px;
-    background:linear-gradient(
-        120deg,
-        #08142b,
-        #063b80,
-        #030817
-    );
+    padding:45px 12px;
+    background:linear-gradient(120deg,#08142b,#063b80,#030817);
 }
 
-.hero-fallback h1 {
+.hero h1 {
     font-size:clamp(28px,6vw,58px);
     margin:0;
     font-style:italic;
     font-weight:900;
 }
 
-.hero-fallback h1 span {
-    color:#00bfff;
-}
+.hero h1 span { color:#00bfff; }
 
-.hero-fallback p {
-    letter-spacing:4px;
+.hero p {
+    letter-spacing:3px;
     color:#b8d8ff;
 }
 
@@ -194,11 +202,7 @@ nav a {
     text-align:center;
     text-decoration:none;
     color:#eaf4ff;
-    background:linear-gradient(
-        135deg,
-        #102746,
-        #0b1a32
-    );
+    background:linear-gradient(135deg,#102746,#0b1a32);
     border:1px solid #28466d;
     border-radius:12px;
     padding:13px 5px;
@@ -206,17 +210,8 @@ nav a {
     font-size:13px;
 }
 
-nav a:active {
-    border-color:var(--cyan);
-    background:#123e70;
-}
-
 .card {
-    background:linear-gradient(
-        145deg,
-        #102342,
-        #09172e
-    );
+    background:linear-gradient(145deg,#102342,#09172e);
     border:1px solid var(--line);
     border-radius:18px;
     padding:18px;
@@ -254,10 +249,6 @@ select,input {
     outline:none;
 }
 
-select:focus,input:focus {
-    border-color:var(--cyan);
-}
-
 button,.btn {
     width:100%;
     display:block;
@@ -265,11 +256,7 @@ button,.btn {
     border-radius:12px;
     padding:15px;
     margin-top:16px;
-    background:linear-gradient(
-        100deg,
-        #087cff,
-        #00c8ff
-    );
+    background:linear-gradient(100deg,#087cff,#00c8ff);
     color:#001326;
     font-size:15px;
     font-weight:900;
@@ -311,17 +298,9 @@ button,.btn {
     border-bottom:1px solid #223b5e;
 }
 
-.row:last-child {
-    border:0;
-}
-
-.row span {
-    color:#c6d8ef;
-}
-
-.row b {
-    text-align:right;
-}
+.row:last-child { border:0; }
+.row span { color:#c6d8ef; }
+.row b { text-align:right; }
 
 .bar {
     width:100%;
@@ -334,17 +313,11 @@ button,.btn {
 
 .fill {
     height:100%;
-    background:linear-gradient(
-        90deg,
-        #087cff,
-        #00e0d0
-    );
+    background:linear-gradient(90deg,#087cff,#00e0d0);
     border-radius:20px;
 }
 
-.prob {
-    margin:12px 0;
-}
+.prob { margin:12px 0; }
 
 .prob-head {
     display:flex;
@@ -391,9 +364,7 @@ th,td {
     border-bottom:1px solid #2b405a;
 }
 
-th {
-    color:#68ddff;
-}
+th { color:#68ddff; }
 
 .table-wrap {
     overflow-x:auto;
@@ -413,75 +384,51 @@ footer {
     margin-top:7px;
 }
 
-@media(max-width:520px) {
-
-    nav {
-        grid-template-columns:repeat(2,1fr);
-    }
-
-    .wrap {
-        padding:9px;
-    }
-
-    .card {
-        padding:14px;
-    }
-
-    .brandname {
-        font-size:16px;
-    }
-
+.news-card {
+    background:#101f3b;
+    padding:14px;
+    margin:12px 0;
+    border-radius:12px;
 }
 
+.news-card a {
+    color:#00c8ff;
+    display:block;
+    margin-top:10px;
+}
+
+@media(max-width:520px) {
+    nav { grid-template-columns:repeat(2,1fr); }
+    .wrap { padding:9px; }
+    .card { padding:14px; }
+    .brandname { font-size:16px; }
+}
 </style>
 </head>
 
 <body>
-
 <div class="wrap">
 
 <div class="topbar">
-
     <div class="brand">
-
         <div class="crown">♛</div>
-
         <div class="brandname">
             SUPER<br>
             FOOTBALL <span>AI</span>
         </div>
-
     </div>
-
-    <div class="global">
-        🌐 GLOBAL⌄
-    </div>
-
+    <div class="global">🌐 GLOBAL⌄</div>
 </div>
 
 <div class="hero">
-
     <div class="hero-fallback">
-
-        <h1>
-            SUPER FOOTBALL
-            <span>AI</span>
-        </h1>
-
-        <p>
-            SMART PREDICTIONS • BIGGER VICTORY
-        </p>
-
-        <h3>
-            ⚽ AI ANALYSIS • ACCURATE TIPS • WIN MORE
-        </h3>
-
+        <h1>SUPER FOOTBALL <span>AI</span></h1>
+        <p>SMART PREDICTIONS • BIGGER VICTORY</p>
+        <h3>⚽ AI ANALYSIS • FOOTBALL DATA • OPENFOOTBALL</h3>
     </div>
-
 </div>
 
 <nav>
-
 <a href="/">⚽ Match Prediction</a>
 <a href="/multiple">📊 Multiple Matches</a>
 <a href="/team">📈 Team Form</a>
@@ -491,7 +438,6 @@ footer {
 <a href="/live">🔴 Live Scores</a>
 <a href="/history">🗂 History</a>
 <a href="/accuracy">🎯 Accuracy</a>
-
 </nav>
 
 {% if error %}
@@ -505,824 +451,474 @@ footer {
 {% if page == "predict" %}
 
 <div class="card">
-
 <h2>⚽ Match Prediction</h2>
 
 <form method="post">
-
 <label>🏆 Select Competition</label>
-
 <select name="competition">
-
 {% for c,n in competitions.items() %}
-
-<option value="{{c}}" {% if selected==c %}selected{% endif %}>
-{{n}}
-</option>
-
+<option value="{{c}}" {% if selected==c %}selected{% endif %}>{{n}}</option>
 {% endfor %}
-
 </select>
 
-<button name="action" value="load">
-LOAD TEAMS
-</button>
+<button name="action" value="load">LOAD TEAMS</button>
 
 {% if teams %}
-
 <label>🏠 Home Team</label>
-
 <select name="home_id">
-
 {% for t in teams %}
-
-<option value="{{t.id}}" {% if home_id|string==t.id|string %}selected{% endif %}>
-{{t.name}}
-</option>
-
+<option value="{{t.id}}" {% if home_id|string==t.id|string %}selected{% endif %}>{{t.name}}</option>
 {% endfor %}
-
 </select>
 
 <label>✈️ Away Team</label>
-
 <select name="away_id">
-
 {% for t in teams %}
-
-<option value="{{t.id}}" {% if away_id|string==t.id|string %}selected{% endif %}>
-{{t.name}}
-</option>
-
+<option value="{{t.id}}" {% if away_id|string==t.id|string %}selected{% endif %}>{{t.name}}</option>
 {% endfor %}
-
 </select>
 
-<button name="action" value="predict">
-ANALYZE MATCH ⚡
-</button>
-
+<button name="action" value="predict">ANALYZE MATCH ⚡</button>
 {% endif %}
-
 </form>
 
 {% if prediction %}
-
 <div class="result">
-
-<div class="match-title">
-{{home_name}} vs {{away_name}}
-</div>
+<div class="match-title">{{home_name}} vs {{away_name}}</div>
 
 <div class="big">
-
-{{'%.2f'|format(prediction.home_xg)}}
--
-{{'%.2f'|format(prediction.away_xg)}}
-
-<div class="small">
-EXPECTED GOALS (xG)
-</div>
-
+{{'%.2f'|format(prediction.home_xg)}} - {{'%.2f'|format(prediction.away_xg)}}
+<div class="small">EXPECTED GOALS (xG)</div>
 </div>
 
 <h3>📊 Match Outcome Probabilities</h3>
 
 {% for label,key in [('Home Win','home'),('Draw','draw'),('Away Win','away')] %}
-
 <div class="prob">
-
 <div class="prob-head">
-
 <span>{{label}}</span>
-
 <b>{{'%.1f'|format(prediction[key]*100)}}%</b>
-
 </div>
-
 <div class="bar">
-
 <div class="fill" style="width:{{prediction[key]*100}}%"></div>
-
 </div>
-
 </div>
-
 {% endfor %}
 
 <h3>⚽ Goal Markets</h3>
-
 {% for label,key in [('Over 1.5 Goals','over15'),('Over 2.5 Goals','over25'),('Over 3.5 Goals','over35'),('Both Teams To Score','btts')] %}
-
 <div class="row">
 <span>{{label}}</span>
 <b>{{'%.1f'|format(prediction[key]*100)}}%</b>
 </div>
-
 {% endfor %}
 
 <h3>🎯 Most Likely Scores</h3>
-
 {% for h,a,p in prediction.scores %}
-
 <div class="row">
 <span>{{h}} - {{a}}</span>
 <b>{{'%.2f'|format(p*100)}}%</b>
 </div>
-
 {% endfor %}
 
 <div class="notice">
-
-Form sample:
-{{prediction.home_played}} home-team matches,
+Form sample: {{prediction.home_played}} home-team matches,
 {{prediction.away_played}} away-team matches.
-
+<br>
+Data Sources: {{prediction.data_sources|join(', ')}}
 </div>
-
 </div>
-
 {% endif %}
-
 </div>
 
 {% elif page == "multiple" %}
 
 <div class="card">
-
 <h2>📊 Multiple Match Predictions</h2>
 
 <form method="post">
-
 <label>Competition</label>
-
 <select name="competition">
-
 {% for c,n in competitions.items() %}
-
-<option value="{{c}}" {% if selected==c %}selected{% endif %}>
-{{n}}
-</option>
-
+<option value="{{c}}" {% if selected==c %}selected{% endif %}>{{n}}</option>
 {% endfor %}
-
 </select>
 
 <label>Number of Matches</label>
-
 <select name="count">
-
 {% for n in range(1,6) %}
-
-<option value="{{n}}" {% if count==n %}selected{% endif %}>
-{{n}} Matches
-</option>
-
+<option value="{{n}}" {% if count==n %}selected{% endif %}>{{n}} Matches</option>
 {% endfor %}
-
 </select>
-
 <button>LOAD TEAM SELECTIONS</button>
-
 </form>
 
 {% if teams %}
-
 <form method="post">
-
 <input type="hidden" name="competition" value="{{selected}}">
-
 <input type="hidden" name="count" value="{{count}}">
 
 {% for i in range(count) %}
-
 <h3>⚽ Match {{i+1}}</h3>
 
 <label>Home Team</label>
-
 <select name="home{{i}}">
-
 {% for t in teams %}
-
 <option value="{{t.id}}">{{t.name}}</option>
-
 {% endfor %}
-
 </select>
 
 <label>Away Team</label>
-
 <select name="away{{i}}">
-
 {% for t in teams %}
-
 <option value="{{t.id}}">{{t.name}}</option>
-
 {% endfor %}
-
 </select>
-
 {% endfor %}
 
-<button name="run" value="yes">
-PREDICT ALL MATCHES ⚡
-</button>
-
+<button name="run" value="yes">PREDICT ALL MATCHES ⚡</button>
 </form>
-
 {% endif %}
 
 {% for item in results %}
-
 <div class="result">
-
-<div class="match-title">
-{{item.names}}
+<div class="match-title">{{item.names}}</div>
+<div class="row"><span>Home</span><b>{{item.h}}%</b></div>
+<div class="row"><span>Draw</span><b>{{item.d}}%</b></div>
+<div class="row"><span>Away</span><b>{{item.a}}%</b></div>
+<div class="row"><span>xG</span><b>{{item.xg}}</b></div>
+<div class="row"><span>Top Score</span><b>{{item.score}}</b></div>
+<div class="small">Sources: {{item.sources}}</div>
 </div>
-
-<div class="row">
-<span>Home</span>
-<b>{{item.h}}%</b>
-</div>
-
-<div class="row">
-<span>Draw</span>
-<b>{{item.d}}%</b>
-</div>
-
-<div class="row">
-<span>Away</span>
-<b>{{item.a}}%</b>
-</div>
-
-<div class="row">
-<span>xG</span>
-<b>{{item.xg}}</b>
-</div>
-
-<div class="row">
-<span>Top Score</span>
-<b>{{item.score}}</b>
-</div>
-
-</div>
-
 {% endfor %}
-
 </div>
 
 {% elif page == "team" or page == "h2h" %}
 
 <div class="card">
-
 <h2>{{title}}</h2>
 
 <form method="post" id="teamForm">
-
 <label>🏆 Competition</label>
-
 <select name="competition" id="competition">
-
 {% for c,n in competitions.items() %}
-
-<option value="{{c}}" {% if selected==c %}selected{% endif %}>
-{{n}}
-</option>
-
+<option value="{{c}}" {% if selected==c %}selected{% endif %}>{{n}}</option>
 {% endfor %}
-
 </select>
 
 <label>⚽ Team 1</label>
-
 <select name="team1" id="team1" required>
-
 <option value="">Loading teams...</option>
-
 </select>
 
 {% if page=="h2h" %}
-
 <label>⚽ Team 2</label>
-
 <select name="team2" id="team2" required>
-
 <option value="">Loading teams...</option>
-
 </select>
-
 {% endif %}
 
 <div class="loading" id="teamStatus"></div>
-
-<button>
-ANALYZE {{ "HEAD TO HEAD" if page=="h2h" else "TEAM FORM" }}
-</button>
-
+<button>ANALYZE {{ "HEAD TO HEAD" if page=="h2h" else "TEAM FORM" }}</button>
 </form>
 
 {% if data %}
-
 <div class="result">
-
 {% for line in data %}
-
-<div class="row">
-<span>{{line[0]}}</span>
-<b>{{line[1]}}</b>
-</div>
-
+<div class="row"><span>{{line[0]}}</span><b>{{line[1]}}</b></div>
 {% endfor %}
-
 </div>
-
 {% endif %}
-
 </div>
 
 {% elif page == "table" or page == "finished" %}
 
 <div class="card">
-
 <h2>{{title}}</h2>
-
 <form method="post">
-
 <label>Competition</label>
-
 <select name="competition">
-
 {% for c,n in competitions.items() %}
-
-<option value="{{c}}">{{n}}</option>
-
+<option value="{{c}}" {% if selected==c %}selected{% endif %}>{{n}}</option>
 {% endfor %}
-
 </select>
-
 <button>LOAD DATA</button>
-
 </form>
 
 {% if rows %}
-
 <div class="table-wrap">
-
 <table>
-
 <thead>
-
-<tr>
-
-{% for h in headers %}
-
-<th>{{h}}</th>
-
-{% endfor %}
-
-</tr>
-
+<tr>{% for h in headers %}<th>{{h}}</th>{% endfor %}</tr>
 </thead>
-
 <tbody>
-
 {% for row in rows %}
-
-<tr>
-
-{% for cell in row %}
-
-<td>{{cell}}</td>
-
+<tr>{% for cell in row %}<td>{{cell}}</td>{% endfor %}</tr>
 {% endfor %}
-
-</tr>
-
-{% endfor %}
-
 </tbody>
-
 </table>
-
 </div>
-
 {% endif %}
-
 </div>
 
 {% elif page == "live" %}
 
 <div class="card">
-    <h2>🔴 Live Scores</h2>
-
-    <p class="small">
-        Live football scores from ESPN. Automatically refreshes every 30 seconds.
-    </p>
-
-    <div id="liveStatus" class="loading">
-        Loading live matches...
-    </div>
-
-    <div id="liveMatches"></div>
-
-    <button type="button" onclick="loadLiveScores()">
-        🔄 REFRESH SCORES
-    </button>
-</div>
-
-<p class="small">
-Enter your API-Football key locally.
-Never share it in chat.
-</p>
-
-<form method="post">
-
-<label>API-Football Key</label>
-
-<input type="password" name="api_key" required>
-
-<button>GET LIVE SCORES</button>
-
-</form>
-
-{% if rows %}
-
-<div class="result">
-
-{% for row in rows %}
-
-<div class="row">
-
-<span>
-{{row[0]}}<br>
-<small>{{row[1]}}</small>
-</span>
-
-<b>{{row[2]}}</b>
-
-</div>
-
-{% endfor %}
-
-</div>
-
-{% endif %}
-
+<h2>🔴 Live Scores</h2>
+<p class="small">Live football scores from ESPN. Automatically refreshes every 30 seconds.</p>
+<div id="liveStatus" class="loading">Loading live matches...</div>
+<div id="liveMatches"></div>
+<button type="button" onclick="loadLiveScores()">🔄 REFRESH SCORES</button>
 </div>
 
 {% elif page == "history" %}
 
 <div class="card">
-
 <h2>🗂 Prediction History</h2>
-
 {% if rows %}
-
 <div class="table-wrap">
-
 <table>
-
-<tr>
-<th>Date</th>
-<th>Match</th>
-<th>Status</th>
-<th>Score</th>
-</tr>
-
+<tr><th>Date</th><th>Match</th><th>Status</th><th>Score</th></tr>
 {% for row in rows %}
-
-<tr>
-
-{% for c in row %}
-
-<td>{{c}}</td>
-
+<tr>{% for c in row %}<td>{{c}}</td>{% endfor %}</tr>
 {% endfor %}
-
-</tr>
-
-{% endfor %}
-
 </table>
-
 </div>
-
 {% else %}
-
-<p class="small">
-No predictions saved yet.
-</p>
-
+<p class="small">No predictions saved yet.</p>
 {% endif %}
-
 </div>
 
 {% elif page == "accuracy" %}
 
 <div class="card">
-
 <h2>🎯 Accuracy Tracker</h2>
-
-<div class="row">
-<span>Evaluated</span>
-<b>{{total}}</b>
-</div>
-
-<div class="row">
-<span>Correct 1X2</span>
-<b>{{correct}} ({{rate}}%)</b>
-</div>
-
-<div class="row">
-<span>Exact Score</span>
-<b>{{exact}} ({{exact_rate}}%)</b>
-</div>
+<div class="row"><span>Evaluated</span><b>{{total}}</b></div>
+<div class="row"><span>Correct 1X2</span><b>{{correct}} ({{rate}}%)</b></div>
+<div class="row"><span>Exact Score</span><b>{{exact}} ({{exact_rate}}%)</b></div>
 
 <h3>Evaluate Prediction</h3>
-
 {% if pending %}
-
 <form method="post">
-
 <label>Pending Prediction</label>
-
 <select name="index">
-
 {% for i,p in pending %}
-
-<option value="{{i}}">
-{{p.home}} vs {{p.away}}
-</option>
-
+<option value="{{i}}">{{p.home}} vs {{p.away}}</option>
 {% endfor %}
-
 </select>
-
 <label>Actual Home Goals</label>
-
 <input type="number" min="0" name="actual_home" required>
-
 <label>Actual Away Goals</label>
-
 <input type="number" min="0" name="actual_away" required>
-
 <button>SAVE ACTUAL RESULT</button>
-
 </form>
-
 {% else %}
-
-<p class="small">
-No pending predictions.
-</p>
-
+<p class="small">No pending predictions.</p>
 {% endif %}
-
 </div>
-
 {% endif %}
 
 <div class="notice">
-
 ⚠️ Predictions are statistical estimates, not guarantees.
 Verify fixtures and results with official sources.
-
 </div>
 
-<footer>
+{% if page == "predict" %}
+<div class="card">
+<h2>🌍 Latest Football News</h2>
+<div id="newsStatus" class="loading">Loading latest football news...</div>
+<div id="footballNews"></div>
+</div>
+{% endif %}
 
+<footer>
 SUPER FOOTBALL AI<br>
 SMART PREDICTIONS • BIGGER VICTORY<br>
 POWERED BY AI • FOR FOOTBALL FANS
-
 </footer>
-
 </div>
 
 <script>
-
 async function loadTeamDropdowns(){
 
- const competition=document.getElementById("competition");
- const team1=document.getElementById("team1");
- const status=document.getElementById("teamStatus");
+    const competition=document.getElementById("competition");
+    const team1=document.getElementById("team1");
+    const status=document.getElementById("teamStatus");
 
- if(!competition || !team1) return;
+    if(!competition || !team1) return;
 
- const team2=document.getElementById("team2");
+    const team2=document.getElementById("team2");
 
- async function updateTeams(){
+    async function updateTeams(){
 
-  team1.innerHTML='<option value="">Loading...</option>';
+        team1.innerHTML='<option value="">Loading...</option>';
 
-  if(team2){
-      team2.innerHTML='<option value="">Loading...</option>';
-  }
+        if(team2){
+            team2.innerHTML='<option value="">Loading...</option>';
+        }
 
-  status.textContent="Loading teams...";
+        status.textContent="Loading teams...";
 
-  try{
+        try{
+            const r=await fetch(
+                "/api/teams?competition="+encodeURIComponent(competition.value)
+            );
 
-   const r=await fetch(
-       "/api/teams?competition="+encodeURIComponent(competition.value)
-   );
+            const d=await r.json();
 
-   const d=await r.json();
+            if(!r.ok || !d.teams || !d.teams.length){
+                throw new Error(d.error || "No teams returned.");
+            }
 
-   if(!r.ok || !d.teams || !d.teams.length){
-       throw new Error(d.error || "No teams returned.");
-   }
+            team1.innerHTML="";
+            if(team2) team2.innerHTML="";
 
-   team1.innerHTML="";
+            d.teams.forEach(t=>{
+                let o=document.createElement("option");
+                o.value=t.id;
+                o.textContent=t.name;
+                team1.appendChild(o);
 
-   if(team2) team2.innerHTML="";
+                if(team2){
+                    let q=document.createElement("option");
+                    q.value=t.id;
+                    q.textContent=t.name;
+                    team2.appendChild(q);
+                }
+            });
 
-   d.teams.forEach(t=>{
+            if(team2 && team2.options.length>1){
+                team2.selectedIndex=1;
+            }
 
-       let o=document.createElement("option");
+            status.textContent=d.teams.length+" teams loaded successfully.";
 
-       o.value=t.id;
-       o.textContent=t.name;
-
-       team1.appendChild(o);
-
-       if(team2){
-
-           let q=document.createElement("option");
-
-           q.value=t.id;
-           q.textContent=t.name;
-
-           team2.appendChild(q);
-
-       }
-
-   });
-
-   if(team2 && team2.options.length>1){
-       team2.selectedIndex=1;
-   }
-
-   status.textContent=d.teams.length+" teams loaded successfully.";
-
-  }catch(e){
-
-   team1.innerHTML='<option value="">Could not load teams</option>';
-
-   if(team2){
-       team2.innerHTML='<option value="">Could not load teams</option>';
-   }
-
-   status.textContent=e.message;
-
-  }
-
- }
-
- competition.addEventListener("change",updateTeams);
-
- await updateTeams();
-
- if(team2){
-
-  team1.addEventListener("change",()=>{
-
-   if(team1.value===team2.value){
-
-    for(let i=0;i<team2.options.length;i++){
-
-     if(team2.options[i].value!==team1.value){
-
-      team2.selectedIndex=i;
-      break;
-
-     }
-
+        }catch(e){
+            team1.innerHTML='<option value="">Could not load teams</option>';
+            if(team2){
+                team2.innerHTML='<option value="">Could not load teams</option>';
+            }
+            status.textContent=e.message;
+        }
     }
 
-   }
+    competition.addEventListener("change",updateTeams);
+    await updateTeams();
 
-  });
-
- }
-
+    if(team2){
+        team1.addEventListener("change",()=>{
+            if(team1.value===team2.value){
+                for(let i=0;i<team2.options.length;i++){
+                    if(team2.options[i].value!==team1.value){
+                        team2.selectedIndex=i;
+                        break;
+                    }
+                }
+            }
+        });
+    }
 }
 
 async function loadFootballNews(){
 
-    const box = document.getElementById("footballNews");
-    const status = document.getElementById("newsStatus");
+    const box=document.getElementById("footballNews");
+    const status=document.getElementById("newsStatus");
 
     if(!box) return;
 
     try{
+        const response=await fetch("/api/news");
+        const articles=await response.json();
 
-        const response = await fetch("/api/news");
-        const articles = await response.json();
-
-        box.innerHTML = "";
+        box.innerHTML="";
 
         if(!articles.length){
-            status.textContent = "No football news available right now.";
+            status.textContent="No football news available right now.";
             return;
         }
 
-        status.textContent = "Latest football news";
+        status.textContent="Latest football news";
 
-        articles.forEach(article => {
-
-            const card = document.createElement("div");
-            card.style.cssText = "background:#101f3b;padding:14px;margin:12px 0;border-radius:12px;";
-
-            const title = document.createElement("h3");
-            title.textContent = article.title;
-
-            const summary = document.createElement("p");
-            summary.textContent = article.description || "Read the full story.";
-
-            const source = document.createElement("small");
-            source.textContent = article.source + " • " + article.published;
-
-            const link = document.createElement("a");
-            link.href = article.link;
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
-            link.textContent = "Read Full News →";
-            link.style.cssText = "color:#00c8ff;display:block;margin-top:10px;";
+        articles.forEach(article=>{
+            const card=document.createElement("div");
+            card.className="news-card";
 
             if(article.image){
-
-                const img = document.createElement("img");
-                img.src = article.image;
-                img.alt = article.title;
-                img.style.cssText = "width:100%;max-height:200px;object-fit:cover;border-radius:10px;";
-
+                const img=document.createElement("img");
+                img.src=article.image;
+                img.alt=article.title;
+                img.style.cssText="width:100%;max-height:200px;object-fit:cover;border-radius:10px;";
                 card.appendChild(img);
             }
+
+            const title=document.createElement("h3");
+            title.textContent=article.title;
+
+            const summary=document.createElement("p");
+            summary.textContent=article.description || "Read the full story.";
+
+            const source=document.createElement("small");
+            source.textContent=article.source+" • "+article.published;
+
+            const link=document.createElement("a");
+            link.href=article.link;
+            link.target="_blank";
+            link.rel="noopener noreferrer";
+            link.textContent="Read Full News →";
 
             card.appendChild(title);
             card.appendChild(summary);
             card.appendChild(source);
             card.appendChild(link);
-
             box.appendChild(card);
-
         });
 
-    }catch(error){
-
-        status.textContent = "Unable to load football news. Please try again.";
-
+    }catch(e){
+        status.textContent="Unable to load football news.";
     }
-
 }
 
 async function loadLiveScores(){
 
-    const status = document.getElementById("liveStatus");
-    const box = document.getElementById("liveMatches");
+    const status=document.getElementById("liveStatus");
+    const box=document.getElementById("liveMatches");
 
     if(!status || !box) return;
 
-    status.textContent = "Loading live scores...";
+    status.textContent="Loading live scores...";
 
     try{
-
-        const response = await fetch("/api/live");
-        const data = await response.json();
+        const response=await fetch("/api/live");
+        const data=await response.json();
 
         if(!response.ok){
             throw new Error(data.error || "Unable to load scores.");
         }
 
-        box.innerHTML = "";
+        box.innerHTML="";
 
-        if(!data.matches || data.matches.length === 0){
-            status.textContent = "No matches available right now.";
+        if(!data.matches || data.matches.length===0){
+            status.textContent="No matches available right now.";
             return;
         }
 
-        status.textContent = data.matches.length + " matches found.";
+        status.textContent=data.matches.length+" matches found.";
 
-        data.matches.forEach(match => {
+        data.matches.forEach(match=>{
+            const card=document.createElement("div");
+            card.className="news-card";
 
-            const card = document.createElement("div");
+            const league=document.createElement("small");
+            league.textContent=match.league;
 
-            card.style.cssText =
-                "background:#101f3b;padding:14px;margin:12px 0;border-radius:12px;";
+            const teams=document.createElement("h3");
+            teams.textContent=match.home+" vs "+match.away;
 
-            const league = document.createElement("small");
-            league.textContent = match.league;
+            const score=document.createElement("h2");
+            score.textContent=match.home_score+" - "+match.away_score;
 
-            const teams = document.createElement("h3");
-            teams.textContent = match.home + "  vs  " + match.away;
-
-            const score = document.createElement("h2");
-            score.textContent =
-                match.home_score + " - " + match.away_score;
-
-            const gameStatus = document.createElement("p");
-            gameStatus.textContent = match.status;
+            const gameStatus=document.createElement("p");
+            gameStatus.textContent=match.status;
 
             card.appendChild(league);
             card.appendChild(teams);
@@ -1330,63 +926,51 @@ async function loadLiveScores(){
             card.appendChild(gameStatus);
 
             box.appendChild(card);
-
         });
 
-    }catch(error){
-
-        status.textContent = "Unable to load live scores. Please try again.";
-
+    }catch(e){
+        status.textContent="Unable to load live scores. Please try again.";
     }
-
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-
+document.addEventListener("DOMContentLoaded",()=>{
     loadTeamDropdowns();
-        if(document.getElementById("liveMatches")){
 
+    if(document.getElementById("liveMatches")){
         loadLiveScores();
-
-        setInterval(loadLiveScores, 30000);
-
+        setInterval(loadLiveScores,30000);
     }
 
     if(document.getElementById("footballNews")){
-
         loadFootballNews();
-
-        setInterval(loadFootballNews, 60000);
-
+        setInterval(loadFootballNews,60000);
     }
-
 });
 </script>
-{% if page == "predict" %}
-<div class="card" style="margin-top:20px;">
-    <h2>🌍 Latest Football News</h2>
-    <div id="newsStatus">Loading latest football news...</div>
-    <div id="footballNews"></div>
-</div>
-{% endif %}
 </body>
 </html>
 """
-# ================= FOOTBALL NEWS FUNCTIONS =================
 
-def clean_news_text(text):
-    if not text:
+# ============================================================
+# FOOTBALL NEWS FUNCTIONS
+# ============================================================
+
+def clean_news_text(value):
+
+    if not value:
         return ""
 
-    text = html.unescape(text)
-    text = re.sub(r"<[^>]+>", " ", text)
-    text = re.sub(r"\s+", " ", text)
+    value = html.unescape(value)
+    value = re.sub(r"<[^>]+>", " ", value)
+    value = re.sub(r"\s+", " ", value)
 
-    return text.strip()
+    return value.strip()
 
 
 def get_news_image(item):
+
     for element in item.iter():
+
         tag = element.tag.lower()
 
         if tag.endswith("thumbnail") or tag.endswith("content"):
@@ -1403,24 +987,33 @@ def get_news_image(item):
 
 
 def fetch_news():
+
     now = time.time()
 
-    if NEWS_CACHE["items"] and now - NEWS_CACHE["time"] < NEWS_CACHE_SECONDS:
+    if (
+        NEWS_CACHE["items"]
+        and now - NEWS_CACHE["time"] < NEWS_CACHE_SECONDS
+    ):
         return NEWS_CACHE["items"]
 
     news = []
     seen = set()
 
     for source, feed_url in NEWS_FEEDS.items():
+
         try:
+
             response = session.get(feed_url, timeout=12)
             response.raise_for_status()
 
             root = ET.fromstring(response.content)
 
             for item in root.iter():
-                if not (item.tag.lower().endswith("item") or
-                        item.tag.lower().endswith("entry")):
+
+                if not (
+                    item.tag.lower().endswith("item")
+                    or item.tag.lower().endswith("entry")
+                ):
                     continue
 
                 title = ""
@@ -1429,18 +1022,28 @@ def fetch_news():
                 published = ""
 
                 for child in item:
+
                     tag = child.tag.lower()
 
                     if tag.endswith("title"):
                         title = clean_news_text(child.text)
 
                     elif tag.endswith("link"):
-                        link = child.attrib.get("href", "") or (child.text or "")
+                        link = (
+                            child.attrib.get("href", "")
+                            or (child.text or "")
+                        )
 
-                    elif tag.endswith("description") or tag.endswith("summary"):
+                    elif (
+                        tag.endswith("description")
+                        or tag.endswith("summary")
+                    ):
                         description = clean_news_text(child.text)
 
-                    elif tag.endswith("pubdate") or tag.endswith("published"):
+                    elif (
+                        tag.endswith("pubdate")
+                        or tag.endswith("published")
+                    ):
                         published = clean_news_text(child.text)
 
                 if not title or not link or link in seen:
@@ -1463,7 +1066,10 @@ def fetch_news():
         except Exception as e:
             print("NEWS ERROR:", source, e)
 
-    news.sort(key=lambda x: x["published"], reverse=True)
+    news.sort(
+        key=lambda x: x["published"],
+        reverse=True
+    )
 
     NEWS_CACHE["time"] = now
     NEWS_CACHE["items"] = news[:40]
@@ -1475,8 +1081,9 @@ def fetch_news():
 def api_news():
     return jsonify(fetch_news())
 
+
 # ============================================================
-# API CONNECTION
+# FOOTBALL-DATA API CONNECTION
 # ============================================================
 
 def api_get(endpoint, params=None, retries=3):
@@ -1488,27 +1095,27 @@ def api_get(endpoint, params=None, retries=3):
 
         try:
 
-            r = session.get(
+            response = session.get(
                 FOOTBALL_DATA_URL + endpoint,
                 headers={"X-Auth-Token": FD_TOKEN},
                 params=params,
                 timeout=(10, 22)
             )
 
-            if r.status_code == 200:
-                return r.json(), None
+            if response.status_code == 200:
+                return response.json(), None
 
-            if r.status_code in (401, 403):
+            if response.status_code in (401, 403):
                 return None, "API token invalid or competition unavailable."
 
-            if r.status_code == 429:
+            if response.status_code == 429:
                 return None, "API request limit reached. Try later."
 
-            if r.status_code >= 500 and attempt < retries - 1:
+            if response.status_code >= 500 and attempt < retries - 1:
                 time.sleep(2 ** attempt)
                 continue
 
-            return None, "API returned HTTP " + str(r.status_code)
+            return None, "API returned HTTP " + str(response.status_code)
 
         except (requests.Timeout, requests.ConnectionError):
 
@@ -1519,7 +1126,6 @@ def api_get(endpoint, params=None, retries=3):
             return None, "Network timeout. Check internet connection."
 
         except requests.RequestException:
-
             return None, "Network/API error."
 
     return None, "API request failed."
@@ -1538,7 +1144,6 @@ def teams_for(comp):
         return [], err
 
     teams = data.get("teams", [])
-
     teams.sort(key=lambda x: x.get("name", ""))
 
     return teams, None
@@ -1570,7 +1175,7 @@ def api_teams():
 
 
 # ============================================================
-# TEAM FORM
+# FOOTBALL-DATA TEAM MATCHES AND FORM
 # ============================================================
 
 def finished_for_team(team_id):
@@ -1586,23 +1191,29 @@ def finished_for_team(team_id):
     if not data:
         return None, err
 
-    out = []
+    output = []
 
-    for m in data.get("matches", []):
+    for match in data.get("matches", []):
 
-        h = (m.get("homeTeam") or {}).get("id")
-        a = (m.get("awayTeam") or {}).get("id")
+        home_id = (match.get("homeTeam") or {}).get("id")
+        away_id = (match.get("awayTeam") or {}).get("id")
 
-        if h == int(team_id) or a == int(team_id):
+        if home_id == int(team_id) or away_id == int(team_id):
 
-            s = (m.get("score") or {}).get("fullTime") or {}
+            score = (
+                (match.get("score") or {}).get("fullTime")
+                or {}
+            )
 
-            if s.get("home") is not None and s.get("away") is not None:
-                out.append(m)
+            if (
+                score.get("home") is not None
+                and score.get("away") is not None
+            ):
+                output.append(match)
 
-    out.sort(key=lambda x: x.get("utcDate", ""))
+    output.sort(key=lambda x: x.get("utcDate", ""))
 
-    return out, None
+    return output, None
 
 
 def form_stats(team_id, limit=10, venue=None):
@@ -1624,81 +1235,320 @@ def form_stats(team_id, limit=10, venue=None):
 
     matches = matches[-limit:]
 
-    w = d = l = gf = ga = 0
+    wins = draws = losses = goals_for = goals_against = 0
 
-    for m in matches:
+    for match in matches:
 
-        s = (m.get("score") or {}).get("fullTime") or {}
-
-        home = (m.get("homeTeam") or {}).get("id") == int(team_id)
-
-        scored, conceded = (
-            (s["home"], s["away"])
-            if home
-            else (s["away"], s["home"])
+        score = (
+            (match.get("score") or {}).get("fullTime")
+            or {}
         )
 
-        gf += scored
-        ga += conceded
+        is_home = (
+            (match.get("homeTeam") or {}).get("id")
+            == int(team_id)
+        )
+
+        if is_home:
+            scored = score["home"]
+            conceded = score["away"]
+        else:
+            scored = score["away"]
+            conceded = score["home"]
+
+        goals_for += scored
+        goals_against += conceded
 
         if scored > conceded:
-            w += 1
+            wins += 1
         elif scored == conceded:
-            d += 1
+            draws += 1
         else:
-            l += 1
+            losses += 1
 
-    n = len(matches)
+    played = len(matches)
 
-    if not n:
+    if not played:
         return None, "No completed matches found."
 
     return {
-        "played": n,
-        "wins": w,
-        "draws": d,
-        "losses": l,
-        "gf": gf,
-        "ga": ga,
-        "avg_gf": gf / n,
-        "avg_ga": ga / n
+        "played": played,
+        "wins": wins,
+        "draws": draws,
+        "losses": losses,
+        "gf": goals_for,
+        "ga": goals_against,
+        "avg_gf": goals_for / played,
+        "avg_ga": goals_against / played
     }, None
 
+
 # ============================================================
-# UNIFIED FOOTBALL DATA BRIDGE
+# OPENFOOTBALL DATA BRIDGE
 # ============================================================
 
-def get_team_name_for_openfootball(team_id):
+def normalize_team_name(name):
+
+    name = (name or "").lower().strip()
+    name = name.replace("&", "and")
+    name = re.sub(r"\b(fc|afc|cf|sc|ac|club)\b", "", name)
+    name = re.sub(r"[^a-z0-9]+", "", name)
+
+    return name
+
+
+def get_openfootball_matches(league, season="2026-27"):
+
+    key = season + "_" + league
+    now = time.time()
+
+    cached = OPENFOOTBALL_CACHE.get(key)
+
+    if (
+        cached
+        and now - cached["time"] < OPENFOOTBALL_CACHE_SECONDS
+    ):
+        return cached["matches"]
+
+    url = (
+        OPENFOOTBALL_BASE
+        + "/"
+        + season
+        + "/"
+        + league
+        + ".json"
+    )
 
     try:
-        data, err = api_get(
-            "/teams/" + str(team_id)
-        )
 
-        if not data:
-            return None
+        response = session.get(url, timeout=15)
+        response.raise_for_status()
 
-        return (
-            data.get("name")
-            or data.get("shortName")
-        )
+        matches = response.json().get("matches", [])
+
+        if not isinstance(matches, list):
+            return []
+
+        OPENFOOTBALL_CACHE[key] = {
+            "time": now,
+            "matches": matches
+        }
+
+        return matches
 
     except Exception as e:
-        print("Team name error:", e)
-        return None
-        
-def get_unified_team_history(team_id, league="en.1", season="2025-26"):
 
-    team_name = get_team_name_for_openfootball(team_id)
-
-    if not team_name:
+        print("OpenFootball download error:", e)
         return []
 
-    return openfootball_team_history(
+
+def openfootball_team_history(
+    team_name,
+    league="en.1",
+    season="2026-27"
+):
+
+    matches = get_openfootball_matches(league, season)
+
+    results = []
+    target = normalize_team_name(team_name)
+
+    if not target:
+        return results
+
+    for match in matches:
+
+        home = match.get("team1", "")
+        away = match.get("team2", "")
+
+        home_normal = normalize_team_name(home)
+        away_normal = normalize_team_name(away)
+
+        if target not in (home_normal, away_normal):
+            continue
+
+        score_data = match.get("score", {})
+
+        if isinstance(score_data, dict):
+            score = score_data.get("ft", [])
+        else:
+            score = score_data
+
+        if not isinstance(score, list) or len(score) != 2:
+            continue
+
+        try:
+            home_goals = int(score[0])
+            away_goals = int(score[1])
+        except (ValueError, TypeError):
+            continue
+
+        results.append({
+            "date": match.get("date"),
+            "home": home,
+            "away": away,
+            "score": [home_goals, away_goals]
+        })
+
+    return results
+
+
+def openfootball_team_stats(
+    team_name,
+    league="en.1",
+    season="2025-26"
+):
+
+    matches = openfootball_team_history(
         team_name,
         league,
         season
     )
+
+    played = 0
+    goals_for = 0
+    goals_against = 0
+    wins = 0
+    draws = 0
+    losses = 0
+
+    target = normalize_team_name(team_name)
+
+    for match in matches:
+
+        home = normalize_team_name(match["home"])
+        away = normalize_team_name(match["away"])
+
+        home_goals = match["score"][0]
+        away_goals = match["score"][1]
+
+        if home == target:
+            gf = home_goals
+            ga = away_goals
+
+        elif away == target:
+            gf = away_goals
+            ga = home_goals
+
+        else:
+            continue
+
+        played += 1
+        goals_for += gf
+        goals_against += ga
+
+        if gf > ga:
+            wins += 1
+        elif gf == ga:
+            draws += 1
+        else:
+            losses += 1
+
+    return {
+        "team": team_name,
+        "played": played,
+        "wins": wins,
+        "draws": draws,
+        "losses": losses,
+        "goals_for": goals_for,
+        "goals_against": goals_against,
+        "average_goals": (
+            round(goals_for / played, 2)
+            if played else 0
+        ),
+        "avg_gf": goals_for / played if played else 0,
+        "avg_ga": goals_against / played if played else 0
+    }
+
+
+def get_unified_team_stats(team_name, competition):
+
+    league = OPENFOOTBALL_COMPETITIONS.get(competition)
+
+    if not league:
+        return None
+
+    stats = openfootball_team_stats(
+        team_name,
+        league,
+        "2026-27"
+    )
+
+    if stats["played"] < 5:
+        return None
+
+    return stats
+
+
+# ============================================================
+# OPENFOOTBALL API ENDPOINTS
+# ============================================================
+
+@app.route("/api/openfootball")
+def api_openfootball():
+
+    season = request.args.get("season", "2026-27")
+    league = request.args.get("league", "en.1")
+
+    allowed_leagues = [
+        "en.1",
+        "de.1",
+        "es.1",
+        "it.1",
+        "fr.1"
+    ]
+
+    if league not in allowed_leagues:
+        return jsonify({
+            "error": "Unsupported league."
+        }), 400
+
+    matches = get_openfootball_matches(league, season)
+
+    if not matches:
+        return jsonify({
+            "error": "OpenFootball data unavailable."
+        }), 502
+
+    return jsonify({
+        "source": "OpenFootball",
+        "league": league,
+        "season": season,
+        "matches": matches
+    })
+
+
+@app.route("/api/openfootball/stats")
+def api_openfootball_stats():
+
+    team = request.args.get("team", "Arsenal FC")
+    league = request.args.get("league", "en.1")
+    season = request.args.get("season", "2025-26")
+
+    allowed_leagues = [
+        "en.1",
+        "de.1",
+        "es.1",
+        "it.1",
+        "fr.1"
+    ]
+
+    if league not in allowed_leagues:
+        return jsonify({
+            "error": "Unsupported league."
+        }), 400
+
+    stats = openfootball_team_stats(
+        team,
+        league,
+        season
+    )
+
+    return jsonify({
+        "source": "OpenFootball",
+        "stats": stats
+    })
+
 
 # ============================================================
 # POISSON AI PREDICTION ENGINE
@@ -1709,58 +1559,144 @@ def pois(lam, goals):
     if lam <= 0:
         return 1.0 if goals == 0 else 0.0
 
-    return math.exp(-lam) * (lam ** goals) / math.factorial(goals)
+    return (
+        math.exp(-lam)
+        * (lam ** goals)
+        / math.factorial(goals)
+    )
 
 
-def predict(home_id, away_id, use_openfootball=True):
+def predict(
+    home_id,
+    away_id,
+    competition="PL",
+    home_name=None,
+    away_name=None,
+    use_openfootball=True
+):
 
     if str(home_id) == str(away_id):
         return None, "Choose two different teams."
 
-    hf, err = form_stats(home_id)
+    home_fd, home_error = form_stats(home_id)
+    away_fd, away_error = form_stats(away_id)
 
-    if err:
-        return None, "Home team: " + err
+    home_of = None
+    away_of = None
 
-    af, err = form_stats(away_id)
+    if use_openfootball and home_name and away_name:
 
-    if err:
-        return None, "Away team: " + err
-    if use_openfootball:
+        home_of = get_unified_team_stats(
+            home_name,
+            competition
+        )
 
-        home_history = get_unified_team_history(home_id)
-        away_history = get_unified_team_history(away_id)
+        away_of = get_unified_team_stats(
+            away_name,
+            competition
+        )
 
-        print("Home matches:", len(home_history))
-        print("Away matches:", len(away_history))        
+    # Home team data selection
 
-    hx = max(
+    if home_fd and home_of:
+
+        home_gf = (
+            home_fd["avg_gf"] * 0.70
+            + home_of["avg_gf"] * 0.30
+        )
+
+        home_ga = (
+            home_fd["avg_ga"] * 0.70
+            + home_of["avg_ga"] * 0.30
+        )
+
+    elif home_fd:
+
+        home_gf = home_fd["avg_gf"]
+        home_ga = home_fd["avg_ga"]
+
+    elif home_of:
+
+        home_gf = home_of["avg_gf"]
+        home_ga = home_of["avg_ga"]
+
+    else:
+
+        return None, "Home team: " + str(home_error)
+
+    # Away team data selection
+
+    if away_fd and away_of:
+
+        away_gf = (
+            away_fd["avg_gf"] * 0.70
+            + away_of["avg_gf"] * 0.30
+        )
+
+        away_ga = (
+            away_fd["avg_ga"] * 0.70
+            + away_of["avg_ga"] * 0.30
+        )
+
+    elif away_fd:
+
+        away_gf = away_fd["avg_gf"]
+        away_ga = away_fd["avg_ga"]
+
+    elif away_of:
+
+        away_gf = away_of["avg_gf"]
+        away_ga = away_of["avg_ga"]
+
+    else:
+
+        return None, "Away team: " + str(away_error)
+
+    # Accurate source tracking
+
+    data_sources = []
+
+    if home_fd or away_fd:
+        data_sources.append("Football-Data")
+
+    if home_of or away_of:
+        data_sources.append("OpenFootball")
+
+    # Expected goals
+
+    home_xg = max(
         0.15,
-        ((hf["avg_gf"] + af["avg_ga"]) / 2) * 1.12
+        ((home_gf + away_ga) / 2) * 1.12
     )
 
-    ax = max(
+    away_xg = max(
         0.15,
-        (af["avg_gf"] + hf["avg_ga"]) / 2
+        (away_gf + home_ga) / 2
     )
+
+    # Poisson score grid
 
     grid = [
-        (h, a, pois(hx, h) * pois(ax, a))
+        (
+            h,
+            a,
+            pois(home_xg, h) * pois(away_xg, a)
+        )
         for h in range(10)
         for a in range(10)
     ]
 
-    total = sum(x[2] for x in grid) or 1
+    total = sum(item[2] for item in grid) or 1
 
     grid = [
-        (h, a, p / total)
-        for h, a, p in grid
+        (h, a, probability / total)
+        for h, a, probability in grid
     ]
 
     result = {
 
-        "home_xg": hx,
-        "away_xg": ax,
+        "home_xg": home_xg,
+        "away_xg": away_xg,
 
         "home": sum(
             p for h, a, p in grid if h > a
@@ -1787,7 +1723,8 @@ def predict(home_id, away_id, use_openfootball=True):
         ),
 
         "btts": sum(
-            p for h, a, p in grid if h > 0 and a > 0
+            p for h, a, p in grid
+            if h > 0 and a > 0
         ),
 
         "scores": sorted(
@@ -1796,8 +1733,17 @@ def predict(home_id, away_id, use_openfootball=True):
             reverse=True
         )[:5],
 
-        "home_played": hf["played"],
-        "away_played": af["played"]
+        "home_played": (
+            home_fd["played"]
+            if home_fd else home_of["played"]
+        ),
+
+        "away_played": (
+            away_fd["played"]
+            if away_fd else away_of["played"]
+        ),
+
+        "data_sources": data_sources
 
     }
 
@@ -1805,7 +1751,7 @@ def predict(home_id, away_id, use_openfootball=True):
 
 
 # ============================================================
-# HISTORY
+# PREDICTION HISTORY
 # ============================================================
 
 def load_history():
@@ -1821,7 +1767,6 @@ def load_history():
         return data if isinstance(data, list) else []
 
     except (OSError, ValueError):
-
         return []
 
 
@@ -1841,7 +1786,6 @@ def save_history(items):
         return True
 
     except OSError:
-
         return False
 
 
@@ -1851,19 +1795,20 @@ def save_prediction(comp, home, away, pred):
 
     today = datetime.now().date().isoformat()
 
-    for x in history:
+    for item in history:
 
         if (
-            str(x.get("home_id")) == str(home["id"])
-            and str(x.get("away_id")) == str(away["id"])
-            and x.get("date_saved", "")[:10] == today
+            str(item.get("home_id")) == str(home["id"])
+            and str(item.get("away_id")) == str(away["id"])
+            and item.get("date_saved", "")[:10] == today
         ):
-
             return
 
     history.append({
 
-        "date_saved": datetime.now().isoformat(timespec="seconds"),
+        "date_saved": datetime.now().isoformat(
+            timespec="seconds"
+        ),
 
         "competition": comp,
 
@@ -1942,14 +1887,15 @@ def render(page, **kwargs):
 
 
 # ============================================================
-# MATCH PREDICTION
+# MAIN MATCH PREDICTION
 # ============================================================
 
 @app.route("/", methods=["GET", "POST"])
 def index():
 
     comp = request.form.get(
-        "competition", "PL"
+        "competition",
+        "PL"
     ).upper()
 
     teams = []
@@ -1969,12 +1915,15 @@ def index():
 
         if request.form.get("action") == "predict" and not err:
 
-            tm = {
+            team_map = {
                 str(t["id"]): t
                 for t in teams
             }
 
-            if home_id not in tm or away_id not in tm:
+            if (
+                home_id not in team_map
+                or away_id not in team_map
+            ):
 
                 err = "Please load teams and select both teams again."
 
@@ -1984,17 +1933,23 @@ def index():
 
             else:
 
-                home_name = tm[home_id]["name"]
-                away_name = tm[away_id]["name"]
+                home_name = team_map[home_id]["name"]
+                away_name = team_map[away_id]["name"]
 
-                prediction, err = predict(home_id, away_id)
+                prediction, err = predict(
+                    home_id,
+                    away_id,
+                    comp,
+                    home_name,
+                    away_name
+                )
 
                 if prediction:
 
                     save_prediction(
                         comp,
-                        tm[home_id],
-                        tm[away_id],
+                        team_map[home_id],
+                        team_map[away_id],
                         prediction
                     )
 
@@ -2015,7 +1970,7 @@ def index():
 
 
 # ============================================================
-# MULTIPLE MATCHES
+# MULTIPLE MATCH PREDICTIONS
 # ============================================================
 
 @app.route("/multiple", methods=["GET", "POST"])
@@ -2031,7 +1986,8 @@ def multiple():
     if request.method == "POST":
 
         comp = request.form.get(
-            "competition", "PL"
+            "competition",
+            "PL"
         ).upper()
 
         teams, err = teams_for(comp)
@@ -2044,67 +2000,77 @@ def multiple():
             )
 
         except ValueError:
-
             count = 1
 
         if request.form.get("run") == "yes" and not err:
 
-            tm = {
+            team_map = {
                 str(t["id"]): t
                 for t in teams
             }
 
             for i in range(count):
 
-                hi = request.form.get("home" + str(i))
-                ai = request.form.get("away" + str(i))
+                home_id = request.form.get("home" + str(i))
+                away_id = request.form.get("away" + str(i))
 
-                if hi not in tm or ai not in tm:
+                if (
+                    home_id not in team_map
+                    or away_id not in team_map
+                ):
                     err = "Invalid team selection."
                     continue
 
-                if hi == ai:
+                if home_id == away_id:
                     err = "A match must have two different teams."
                     continue
 
-                p, e = predict(hi, ai)
+                home_name = team_map[home_id]["name"]
+                away_name = team_map[away_id]["name"]
 
-                if p:
+                prediction, prediction_error = predict(
+                    home_id,
+                    away_id,
+                    comp,
+                    home_name,
+                    away_name
+                )
+
+                if prediction:
 
                     save_prediction(
                         comp,
-                        tm[hi],
-                        tm[ai],
-                        p
+                        team_map[home_id],
+                        team_map[away_id],
+                        prediction
                     )
 
                     results.append({
 
-                        "names": (
-                            tm[hi]["name"]
-                            + " vs "
-                            + tm[ai]["name"]
-                        ),
+                        "names": home_name + " vs " + away_name,
 
-                        "h": round(p["home"] * 100, 1),
-                        "d": round(p["draw"] * 100, 1),
-                        "a": round(p["away"] * 100, 1),
+                        "h": round(prediction["home"] * 100, 1),
+                        "d": round(prediction["draw"] * 100, 1),
+                        "a": round(prediction["away"] * 100, 1),
 
                         "xg": (
-                            f'{p["home_xg"]:.2f}'
-                            f' - {p["away_xg"]:.2f}'
+                            f'{prediction["home_xg"]:.2f}'
+                            f' - {prediction["away_xg"]:.2f}'
                         ),
 
                         "score": (
-                            f'{p["scores"][0][0]}'
-                            f' - {p["scores"][0][1]}'
+                            f'{prediction["scores"][0][0]}'
+                            f' - {prediction["scores"][0][1]}'
+                        ),
+
+                        "sources": ", ".join(
+                            prediction["data_sources"]
                         )
 
                     })
 
                 else:
-
-                    err = e
+                    err = prediction_error
 
     return render(
         "multiple",
@@ -2127,7 +2093,8 @@ def team():
     err = None
 
     comp = request.form.get(
-        "competition", "PL"
+        "competition",
+        "PL"
     ).upper()
 
     if request.method == "POST":
@@ -2136,47 +2103,47 @@ def team():
 
         if not err:
 
-            tid = request.form.get("team1")
+            team_id = request.form.get("team1")
 
-            tmap = {
+            team_map = {
                 str(t["id"]): t
                 for t in teams
             }
 
-            if tid not in tmap:
+            if team_id not in team_map:
 
                 err = "Please select a valid team."
 
             else:
 
-                f, err = form_stats(tid)
+                stats, err = form_stats(team_id)
 
-                if f:
+                if stats:
 
                     data = [
 
-                        ("Team", tmap[tid]["name"]),
+                        ("Team", team_map[team_id]["name"]),
 
-                        ("Matches", f["played"]),
+                        ("Matches", stats["played"]),
 
                         (
                             "Wins / Draws / Losses",
-                            f'{f["wins"]} / {f["draws"]} / {f["losses"]}'
+                            f'{stats["wins"]} / {stats["draws"]} / {stats["losses"]}'
                         ),
 
                         (
                             "Goals For / Against",
-                            f'{f["gf"]} / {f["ga"]}'
+                            f'{stats["gf"]} / {stats["ga"]}'
                         ),
 
                         (
                             "Average Goals For",
-                            f'{f["avg_gf"]:.2f}'
+                            f'{stats["avg_gf"]:.2f}'
                         ),
 
                         (
                             "Average Goals Against",
-                            f'{f["avg_ga"]:.2f}'
+                            f'{stats["avg_ga"]:.2f}'
                         )
 
                     ]
@@ -2201,7 +2168,8 @@ def h2h():
     err = None
 
     comp = request.form.get(
-        "competition", "PL"
+        "competition",
+        "PL"
     ).upper()
 
     if request.method == "POST":
@@ -2210,68 +2178,66 @@ def h2h():
 
         if not err:
 
-            ids = {
+            team_ids = {
                 str(t["id"]): t["name"]
                 for t in teams
             }
 
-            a = request.form.get("team1")
-            b = request.form.get("team2")
+            team_a = request.form.get("team1")
+            team_b = request.form.get("team2")
 
-            if a not in ids or b not in ids:
+            if team_a not in team_ids or team_b not in team_ids:
 
                 err = "Please select both teams."
 
-            elif a == b:
+            elif team_a == team_b:
 
                 err = "Choose two different teams."
 
             else:
 
-                matches, err = finished_for_team(a)
+                matches, err = finished_for_team(team_a)
 
                 if matches is not None:
 
                     matches = [
                         m for m in matches
                         if (
-                            (m.get("homeTeam") or {}).get("id") == int(b)
+                            (m.get("homeTeam") or {}).get("id") == int(team_b)
                             or
-                            (m.get("awayTeam") or {}).get("id") == int(b)
+                            (m.get("awayTeam") or {}).get("id") == int(team_b)
                         )
                     ]
 
                     matches = matches[-10:]
 
-                    for m in reversed(matches):
+                    for match in reversed(matches):
 
-                        s = (
-                            (m.get("score") or {}).get("fullTime")
+                        score = (
+                            (match.get("score") or {}).get("fullTime")
                             or {}
                         )
 
                         data.append((
 
-                            (m.get("utcDate") or "")[:10],
+                            (match.get("utcDate") or "")[:10],
 
                             (
-                                (m.get("homeTeam") or {}).get("name", "Home")
+                                (match.get("homeTeam") or {}).get("name", "Home")
                                 + " "
-                                + str(s.get("home"))
+                                + str(score.get("home"))
                                 + " - "
-                                + str(s.get("away"))
+                                + str(score.get("away"))
                                 + " "
-                                + (m.get("awayTeam") or {}).get("name", "Away")
+                                + (match.get("awayTeam") or {}).get("name", "Away")
                             )
 
                         ))
 
                     if not data:
-
                         err = "No recent head-to-head matches found."
 
                     else:
-
                         data = [
                             ("Recent Meetings", len(data))
                         ] + data
@@ -2295,9 +2261,9 @@ def table():
     rows = []
     err = None
 
-    if request.method == "POST":
+    comp = request.form.get("competition", "PL").upper()
 
-        comp = request.form.get("competition", "PL")
+    if request.method == "POST":
 
         data, err = api_get(
             "/competitions/" + comp + "/standings"
@@ -2309,37 +2275,37 @@ def table():
 
             total = next(
                 (
-                    x for x in standings
-                    if x.get("type") == "TOTAL"
+                    item for item in standings
+                    if item.get("type") == "TOTAL"
                 ),
                 None
             )
 
             if total:
 
-                for x in total.get("table", []):
+                for item in total.get("table", []):
 
                     rows.append([
 
-                        x.get("position"),
-                        x.get("team", {}).get("name"),
-                        x.get("playedGames"),
-                        x.get("won"),
-                        x.get("draw"),
-                        x.get("lost"),
-                        x.get("goalsFor"),
-                        x.get("goalsAgainst"),
-                        x.get("goalDifference"),
-                        x.get("points")
+                        item.get("position"),
+                        item.get("team", {}).get("name"),
+                        item.get("playedGames"),
+                        item.get("won"),
+                        item.get("draw"),
+                        item.get("lost"),
+                        item.get("goalsFor"),
+                        item.get("goalsAgainst"),
+                        item.get("goalDifference"),
+                        item.get("points")
 
                     ])
 
             else:
-
                 err = "No league table available."
 
     return render(
         "table",
+        selected=comp,
         title="🏆 League Table",
         headers=[
             "Pos", "Team", "P", "W", "D",
@@ -2360,9 +2326,9 @@ def finished():
     rows = []
     err = None
 
-    if request.method == "POST":
+    comp = request.form.get("competition", "PL").upper()
 
-        comp = request.form.get("competition", "PL")
+    if request.method == "POST":
 
         data, err = api_get(
             "/competitions/" + comp + "/matches",
@@ -2374,39 +2340,41 @@ def finished():
 
         if data:
 
-            for m in data.get("matches", []):
+            for match in data.get("matches", []):
 
-                s = (
-                    (m.get("score") or {}).get("fullTime")
+                score = (
+                    (match.get("score") or {}).get("fullTime")
                     or {}
                 )
 
                 rows.append([
 
-                    (m.get("utcDate") or "")[:10],
+                    (match.get("utcDate") or "")[:10],
 
-                    (m.get("homeTeam") or {}).get("name", "Home"),
+                    (match.get("homeTeam") or {}).get("name", "Home"),
 
                     (
-                        str(s.get("home", "-"))
+                        str(score.get("home", "-"))
                         + " - "
-                        + str(s.get("away", "-"))
+                        + str(score.get("away", "-"))
                     ),
 
-                    (m.get("awayTeam") or {}).get("name", "Away")
+                    (match.get("awayTeam") or {}).get("name", "Away")
 
                 ])
 
     return render(
         "finished",
+        selected=comp,
         title="📋 Finished Matches",
         headers=["Date", "Home", "Score", "Away"],
         rows=rows,
         error=err
     )
 
+
 # ============================================================
-# LIVE SCORES - FREE ESPN
+# ESPN LIVE SCORES
 # ============================================================
 
 @app.route("/live")
@@ -2417,9 +2385,13 @@ def live():
 @app.route("/api/live")
 def api_live():
 
-    url = "https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard"
+    url = (
+        "https://site.api.espn.com/apis/site/v2/"
+        "sports/soccer/all/scoreboard"
+    )
 
     try:
+
         response = requests.get(url, timeout=15)
         response.raise_for_status()
 
@@ -2437,37 +2409,70 @@ def api_live():
             competitors = competition.get("competitors", [])
 
             home = next(
-                (x for x in competitors if x.get("homeAway") == "home"),
+                (
+                    item for item in competitors
+                    if item.get("homeAway") == "home"
+                ),
                 {}
             )
 
             away = next(
-                (x for x in competitors if x.get("homeAway") == "away"),
+                (
+                    item for item in competitors
+                    if item.get("homeAway") == "away"
+                ),
                 {}
             )
 
-            status = (competition.get("status") or {}).get("type", {})
+            status = (
+                (competition.get("status") or {}).get("type")
+                or {}
+            )
 
             matches.append({
-                "league": (event.get("season") or {}).get("name", "Football"),
-                "home": (home.get("team") or {}).get("displayName", "Home"),
-                "away": (away.get("team") or {}).get("displayName", "Away"),
+
+                "league": (
+                    (event.get("season") or {}).get("name")
+                    or "Football"
+                ),
+
+                "home": (
+                    (home.get("team") or {}).get("displayName")
+                    or "Home"
+                ),
+
+                "away": (
+                    (away.get("team") or {}).get("displayName")
+                    or "Away"
+                ),
+
                 "home_score": home.get("score", "-"),
                 "away_score": away.get("score", "-"),
-                "status": status.get("shortDetail") or status.get("detail") or "Scheduled",
+
+                "status": (
+                    status.get("shortDetail")
+                    or status.get("detail")
+                    or "Scheduled"
+                ),
+
                 "state": status.get("state", "pre")
+
             })
 
-        return jsonify({"matches": matches})
+        return jsonify({
+            "matches": matches
+        })
 
     except (requests.RequestException, ValueError):
+
         return jsonify({
             "error": "Unable to load ESPN scores right now.",
             "matches": []
         }), 502
 
+
 # ============================================================
-# PREDICTION HISTORY
+# PREDICTION HISTORY PAGE
 # ============================================================
 
 @app.route("/history")
@@ -2475,17 +2480,17 @@ def history():
 
     rows = []
 
-    for x in load_history()[-50:]:
+    for item in load_history()[-50:]:
 
-        score = x.get("top_score") or ["?", "?"]
+        score = item.get("top_score") or ["?", "?"]
 
         rows.append([
 
-            x.get("date_saved", "")[:16],
+            item.get("date_saved", "")[:16],
 
-            x.get("home", "") + " vs " + x.get("away", ""),
+            item.get("home", "") + " vs " + item.get("away", ""),
 
-            "Evaluated" if x.get("evaluated") else "Pending",
+            "Evaluated" if item.get("evaluated") else "Pending",
 
             str(score[0]) + "-" + str(score[1])
 
@@ -2505,266 +2510,115 @@ def history():
 def accuracy():
 
     items = load_history()
-
     err = None
 
     if request.method == "POST":
 
         try:
 
-            i = int(request.form.get("index"))
+            index = int(request.form.get("index"))
 
-            ah = int(request.form.get("actual_home"))
-            aa = int(request.form.get("actual_away"))
+            actual_home = int(request.form.get("actual_home"))
+            actual_away = int(request.form.get("actual_away"))
 
             if (
-                ah < 0
-                or aa < 0
-                or i < 0
-                or i >= len(items)
-                or items[i].get("evaluated")
+                actual_home < 0
+                or actual_away < 0
+                or index < 0
+                or index >= len(items)
+                or items[index].get("evaluated")
             ):
-
                 raise ValueError
 
-            items[i]["evaluated"] = True
-
-            items[i]["actual_home"] = ah
-            items[i]["actual_away"] = aa
+            items[index]["evaluated"] = True
+            items[index]["actual_home"] = actual_home
+            items[index]["actual_away"] = actual_away
 
             save_history(items)
 
         except (ValueError, TypeError):
-
             err = "Invalid evaluation data."
 
     evaluated = [
-        x for x in items
-        if x.get("evaluated")
+        item for item in items
+        if item.get("evaluated")
     ]
 
     correct = 0
     exact = 0
 
-    for x in evaluated:
+    for item in evaluated:
 
-        ah = x.get("actual_home")
-        aa = x.get("actual_away")
+        actual_home = item.get("actual_home")
+        actual_away = item.get("actual_away")
 
-        probs = [
+        probabilities = [
 
-            x.get("home_probability", 0),
-            x.get("draw_probability", 0),
-            x.get("away_probability", 0)
+            item.get("home_probability", 0),
+            item.get("draw_probability", 0),
+            item.get("away_probability", 0)
 
         ]
 
-        predicted = probs.index(max(probs))
+        predicted = probabilities.index(max(probabilities))
 
         actual = (
-            0 if ah > aa
-            else 1 if ah == aa
+            0 if actual_home > actual_away
+            else 1 if actual_home == actual_away
             else 2
         )
 
         if predicted == actual:
             correct += 1
 
-        top = x.get("top_score") or []
+        top = item.get("top_score") or []
 
-        if len(top) == 2 and top[0] == ah and top[1] == aa:
+        if (
+            len(top) == 2
+            and top[0] == actual_home
+            and top[1] == actual_away
+        ):
             exact += 1
 
-    n = len(evaluated)
+    total = len(evaluated)
 
     pending = [
-        (i, x)
-        for i, x in enumerate(items)
-        if not x.get("evaluated")
+        (i, item)
+        for i, item in enumerate(items)
+        if not item.get("evaluated")
     ]
 
     return render(
 
         "accuracy",
 
-        total=n,
+        total=total,
 
-        correct=f"{correct}/{n}" if n else "0/0",
+        correct=f"{correct}/{total}" if total else "0/0",
 
-        rate=round(correct / n * 100, 1) if n else 0,
+        rate=round(correct / total * 100, 1) if total else 0,
 
-        exact=f"{exact}/{n}" if n else "0/0",
+        exact=f"{exact}/{total}" if total else "0/0",
 
-        exact_rate=round(exact / n * 100, 1) if n else 0,
+        exact_rate=round(exact / total * 100, 1) if total else 0,
 
         pending=pending,
 
         error=err
 
     )
+
+
 # ============================================================
-# OPENFOOTBALL FREE DATA
-# ============================================================
-
-OPENFOOTBALL_BASE = (
-    "https://raw.githubusercontent.com/"
-    "openfootball/football.json/master"
-)
-
-@app.route("/api/openfootball")
-def api_openfootball():
-
-    season = request.args.get("season", "2026-27")
-    league = request.args.get("league", "en.1")
-
-    allowed_leagues = [
-        "en.1", "de.1", "es.1", "it.1", "fr.1"
-    ]
-
-    if league not in allowed_leagues:
-        return jsonify({
-            "error": "Unsupported league."
-        }), 400
-
-    url = f"{OPENFOOTBALL_BASE}/{season}/{league}.json"
-
-    try:
-        response = session.get(url, timeout=15)
-        response.raise_for_status()
-
-        data = response.json()
-
-        return jsonify({
-            "source": "OpenFootball",
-            "league": data.get("name", league),
-            "matches": data.get("matches", [])
-        })
-
-    except Exception as e:
-        return jsonify({
-            "error": "OpenFootball data unavailable.",
-            "details": str(e)
-        }), 502
-# ============================================================
-# OPENFOOTBALL AI DATA HELPER
+# APPLICATION START
 # ============================================================
 
-def openfootball_team_history(team_name, league="en.1", season="2025-26"):
-
-    try:
-        url = (
-            f"{OPENFOOTBALL_BASE}/"
-            f"{season}/{league}.json"
-        )
-
-        response = session.get(url, timeout=15)
-        response.raise_for_status()
-
-        matches = response.json().get("matches", [])
-        results = []
-
-        search_name = team_name.lower().replace(" fc", "").strip()
-
-        for match in matches:
-
-            home = match.get("team1", "")
-            away = match.get("team2", "")
-
-            home_name = home.lower().replace(" fc", "").strip()
-            away_name = away.lower().replace(" fc", "").strip()
-
-            if search_name not in (home_name, away_name):
-                continue
-
-            score_data = match.get("score", {})
-
-            if isinstance(score_data, dict):
-                score = score_data.get("ft", [])
-            else:
-                score = score_data
-
-            if not isinstance(score, list) or len(score) != 2:
-                continue
-
-            results.append({
-                "date": match.get("date"),
-                "home": home,
-                "away": away,
-                "score": score
-            })
-
-        return results
-
-    except Exception as e:
-        print("OpenFootball error:", e)
-        return []
- # ============================================================
-# OPENFOOTBALL TEAM ANALYSIS
-# ============================================================
-
-def openfootball_team_stats(team_name, league="en.1", season="2025-26"):
-
-    matches = openfootball_team_history(
-        team_name, league, season
-    )
-
-    played = 0
-    goals_for = 0
-    goals_against = 0
-    wins = 0
-    draws = 0
-    losses = 0
-
-    for match in matches:
-
-        home_goals = int(match["score"][0])
-        away_goals = int(match["score"][1])
-
-        if match["home"].lower() == team_name.lower():
-            gf = home_goals
-            ga = away_goals
-        else:
-            gf = away_goals
-            ga = home_goals
-
-        played += 1
-        goals_for += gf
-        goals_against += ga
-
-        if gf > ga:
-            wins += 1
-        elif gf == ga:
-            draws += 1
-        else:
-            losses += 1
-
-    return {
-        "team": team_name,
-        "played": played,
-        "wins": wins,
-        "draws": draws,
-        "losses": losses,
-        "goals_for": goals_for,
-        "goals_against": goals_against,
-        "average_goals": round(goals_for / played, 2) if played else 0
-    }
-    
-@app.route("/api/openfootball/stats")
-def api_openfootball_stats():
-
-    team = request.args.get("team", "Arsenal")
-    league = request.args.get("league", "en.1")
-    season = request.args.get("season", "2025-26")
-
-    stats = openfootball_team_stats(
-        team, league, season
-    )
-
-    return jsonify({
-        "source": "OpenFootball",
-        "stats": stats
-    })                  
-    
 if __name__ == "__main__":
+
     port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=False)
+
+    app.run(
+        host="0.0.0.0",
+        port=port,
+        debug=False
+    )
