@@ -47,14 +47,6 @@ ADMIN_PASSWORD = os.getenv("SUPER_FOOTBALL_ADMIN_PASSWORD", "")
 
 app = Flask(__name__)
 
-@app.route("/google8a3dbdc6e20be67c.html")
-def google_site_verification():
-    return (
-        "google-site-verification: google8a3dbdc6e20be67c.html",
-        200,
-        {"Content-Type": "text/html; charset=utf-8"}
-    )
-
 app.secret_key = os.getenv(
     "SUPER_FOOTBALL_SECRET_KEY",
     "CHANGE-THIS-TO-A-LONG-RANDOM-SECRET-KEY"
@@ -70,7 +62,29 @@ COMPETITIONS = {
     "FL1": "Ligue 1",
     "CL": "Champions League",
     "PPL": "Primeira Liga",
-    "DED": "Eredivisie"
+    "DED": "Eredivisie",
+    "ELC": "English Championship",
+    "SAU1": "Saudi Pro League",
+    "SCO1": "Scottish Premiership",
+    "TUR1": "Turkish Süper Lig",
+    "EFL1": "English League One",
+    "EFL2": "English League Two",
+    "ARG1": "Argentine Primera División",
+    "BRA1": "Brazilian Série A",
+    "NOR1": "Norwegian Eliteserien",
+    "SWE1": "Swedish Allsvenskan",
+    "KOR1": "South Korean K League 1",
+    "JPN1": "Japanese J1 League",
+    "ESP2": "Spanish Segunda División",
+    "AUS1": "Australian A-League Men",
+    "FAC": "FA Cup",
+    "EFL_CUP": "EFL Cup (Carabao Cup)",
+    "EL": "UEFA Europa League",
+    "MEX1": "Liga MX",
+    "CDR": "Copa del Rey",
+    "COPPA": "Coppa Italia",
+    "CDF": "Coupe de France",
+    "MLS": "Major League Soccer (MLS)"
 }
 
 OPENFOOTBALL_COMPETITIONS = {
@@ -78,7 +92,30 @@ OPENFOOTBALL_COMPETITIONS = {
     "BL1": "de.1",
     "PD": "es.1",
     "SA": "it.1",
-    "FL1": "fr.1"
+    "FL1": "fr.1",
+    "ELC": "en.2",
+    "SAU1": "ksa.1",
+    "SCO1": "sco.1",
+    "PPL": "por.1",
+    "TUR1": "tur.1",
+    "EFL1": "eng.3",
+    "EFL2": "eng.4",
+    "ARG1": "arg.1",
+    "BRA1": "bra.1",
+    "NOR1": "nor.1",
+    "SWE1": "swe.1",
+    "KOR1": "kor.1",
+    "JPN1": "jpn.1",
+    "ESP2": "esp.2",
+    "AUS1": "aus.1",
+    "FAC": "eng.fa",
+    "EFL_CUP": "eng.league_cup",
+    "EL": "uefa.europa",
+    "MEX1": "mex.1",
+    "CDR": "esp.copa_del_rey",
+    "COPPA": "ita.coppa_italia",
+    "CDF": "fra.coupe_de_france",
+    "MLS": "usa.1"
 }
 
 session = requests.Session()
@@ -1957,6 +1994,38 @@ def teams_for(comp):
     )
 
     if not data:
+
+        # League-specific public data fallback when Football-Data access is unavailable.
+        if comp in ("ELC", "SAU1", "SCO1", "PPL", "TUR1", "EFL1", "EFL2", "ARG1", "BRA1", "NOR1", "SWE1", "KOR1", "JPN1", "ESP2", "AUS1", "FAC", "EFL_CUP", "EL", "MEX1", "CDR", "COPPA", "CDF", "MLS"):
+            league = OPENFOOTBALL_COMPETITIONS[comp]
+            matches = get_openfootball_matches(league, "2026-27")
+            names = set()
+            for match in matches:
+                if match.get("team1"):
+                    names.add(match["team1"])
+                if match.get("team2"):
+                    names.add(match["team2"])
+
+            if not names and comp in ("SAU1", "SCO1", "PPL", "TUR1", "EFL1", "EFL2", "ARG1", "BRA1", "NOR1", "SWE1", "KOR1", "JPN1", "ESP2", "AUS1", "FAC", "EFL_CUP", "EL", "MEX1", "CDR", "COPPA", "CDF", "MLS"):
+                try:
+                    url = "https://site.api.espn.com/apis/site/v2/sports/soccer/" + league + "/teams"
+                    response = session.get(url, params={"limit": 100}, timeout=15)
+                    response.raise_for_status()
+                    payload = response.json()
+                    for sport in payload.get("sports", []):
+                        for league_data in sport.get("leagues", []):
+                            for item in league_data.get("teams", []):
+                                team = item.get("team", item)
+                                name = team.get("displayName") or team.get("name")
+                                if name:
+                                    names.add(name)
+                except Exception as e:
+                    print("ESPN team directory error:", comp, e)
+
+            if names:
+                base_id = {"ELC": 900000, "SAU1": 910000, "SCO1": 920000, "PPL": 930000, "TUR1": 940000, "EFL1": 950000, "EFL2": 960000, "ARG1": 970000, "BRA1": 980000, "NOR1": 990000, "SWE1": 1000000, "KOR1": 1010000, "JPN1": 1020000, "ESP2": 1030000, "AUS1": 1040000, "FAC": 1050000, "EFL_CUP": 1060000, "EL": 1070000, "MEX1": 1080000, "CDR": 1090000, "COPPA": 1100000, "CDF": 1110000, "MLS": 1120000}[comp]
+                return [{"id": base_id + i, "name": name} for i, name in enumerate(sorted(names))], None
+
         return [], err
 
     teams = data.get("teams", [])
@@ -2125,6 +2194,66 @@ def get_openfootball_matches(league, season="2026-27"):
         and now - cached["time"] < OPENFOOTBALL_CACHE_SECONDS
     ):
         return cached["matches"]
+
+    # ESPN public scoreboard adapter for Saudi Pro League and Scottish Premiership.
+    if league in ("ksa.1", "sco.1", "por.1", "tur.1", "eng.3", "eng.4", "arg.1", "bra.1", "nor.1", "swe.1", "kor.1", "jpn.1", "esp.2", "aus.1", "eng.fa", "eng.league_cup", "uefa.europa", "mex.1", "esp.copa_del_rey", "ita.coppa_italia", "fra.coupe_de_france", "usa.1"):
+        try:
+            start_year = int((season or "2026-27").split("-")[0])
+            if league in ("arg.1", "bra.1", "nor.1", "swe.1", "kor.1", "jpn.1", "mex.1", "usa.1"):
+                date_range = str(start_year) + "0101-" + str(start_year) + "1231"
+            else:
+                date_range = str(start_year) + "0801-" + str(start_year + 1) + "0630"
+            url = "https://site.api.espn.com/apis/site/v2/sports/soccer/" + league + "/scoreboard"
+            if league in ("uefa.europa", "fra.coupe_de_france"):
+                # ESPN cup scoreboards are fetched by calendar year, then filtered to the season.
+                events = []
+                for calendar_year in (start_year, start_year + 1):
+                    response = session.get(url, params={"dates": str(calendar_year), "limit": 500}, timeout=20)
+                    response.raise_for_status()
+                    events.extend(response.json().get("events", []))
+                season_start = str(start_year) + "-08-01"
+                season_end = str(start_year + 1) + "-06-30"
+                events = [event for event in events if season_start <= (event.get("date") or "")[:10] <= season_end]
+            elif league == "usa.1":
+                # MLS follows a calendar-year season; ESPN accepts a year value.
+                response = session.get(url, params={"dates": str(start_year), "limit": 500}, timeout=20)
+                response.raise_for_status()
+                events = response.json().get("events", [])
+            else:
+                response = session.get(url, params={"dates": date_range, "limit": 500}, timeout=20)
+                response.raise_for_status()
+                events = response.json().get("events", [])
+            converted = []
+            seen_events = set()
+            for event in events:
+                event_id = event.get("id") or event.get("date", "") + str(event.get("name", ""))
+                if event_id in seen_events:
+                    continue
+                seen_events.add(event_id)
+                competitions = event.get("competitions") or []
+                if not competitions:
+                    continue
+                competitors = competitions[0].get("competitors") or []
+                home = next((x for x in competitors if x.get("homeAway") == "home"), {})
+                away = next((x for x in competitors if x.get("homeAway") == "away"), {})
+                home_team = home.get("team") or {}
+                away_team = away.get("team") or {}
+                home_name = home_team.get("displayName") or home_team.get("name")
+                away_name = away_team.get("displayName") or away_team.get("name")
+                if not home_name or not away_name:
+                    continue
+                is_completed = bool((competitions[0].get("status") or {}).get("type", {}).get("completed"))
+                try:
+                    score = [int(home.get("score")), int(away.get("score"))] if is_completed else []
+                except (TypeError, ValueError):
+                    score = []
+                converted.append({"date": event.get("date"), "team1": home_name,
+                                  "team2": away_name, "score": {"ft": score}})
+            OPENFOOTBALL_CACHE[key] = {"time": now, "matches": converted}
+            return converted
+        except Exception as e:
+            print("ESPN league feed error:", league, e)
+            return []
 
     url = (
         OPENFOOTBALL_BASE
@@ -2311,7 +2440,28 @@ def api_openfootball():
         "de.1",
         "es.1",
         "it.1",
-        "fr.1"
+        "fr.1",
+        "en.2",
+        "ksa.1",
+        "sco.1",
+        "por.1",
+        "tur.1",
+        "eng.3",
+        "eng.4",
+        "arg.1",
+        "bra.1",
+        "kor.1",
+        "jpn.1",
+        "esp.2",
+        "aus.1",
+        "eng.fa",
+        "eng.league_cup",
+        "uefa.europa",
+        "mex.1",
+        "esp.copa_del_rey",
+        "ita.coppa_italia",
+        "fra.coupe_de_france",
+        "usa.1"
     ]
 
     if league not in allowed_leagues:
@@ -2327,7 +2477,7 @@ def api_openfootball():
         }), 502
 
     return jsonify({
-        "source": "OpenFootball",
+        "source": "ESPN" if league in ("ksa.1", "sco.1", "por.1", "tur.1", "eng.3", "eng.4", "arg.1", "bra.1", "nor.1", "swe.1", "kor.1", "jpn.1", "esp.2", "aus.1", "eng.fa", "eng.league_cup", "uefa.europa", "mex.1", "esp.copa_del_rey", "ita.coppa_italia", "fra.coupe_de_france", "usa.1") else "OpenFootball",
         "league": league,
         "season": season,
         "matches": matches
@@ -2346,7 +2496,28 @@ def api_openfootball_stats():
         "de.1",
         "es.1",
         "it.1",
-        "fr.1"
+        "fr.1",
+        "en.2",
+        "ksa.1",
+        "sco.1",
+        "por.1",
+        "tur.1",
+        "eng.3",
+        "eng.4",
+        "arg.1",
+        "bra.1",
+        "kor.1",
+        "jpn.1",
+        "esp.2",
+        "aus.1",
+        "eng.fa",
+        "eng.league_cup",
+        "uefa.europa",
+        "mex.1",
+        "esp.copa_del_rey",
+        "ita.coppa_italia",
+        "fra.coupe_de_france",
+        "usa.1"
     ]
 
     if league not in allowed_leagues:
@@ -2361,7 +2532,7 @@ def api_openfootball_stats():
     )
 
     return jsonify({
-        "source": "OpenFootball",
+        "source": "ESPN" if league in ("ksa.1", "sco.1", "por.1", "tur.1", "eng.3", "eng.4", "arg.1", "bra.1", "nor.1", "swe.1", "kor.1", "jpn.1", "esp.2", "aus.1", "eng.fa", "eng.league_cup", "uefa.europa", "mex.1", "esp.copa_del_rey", "ita.coppa_italia", "fra.coupe_de_france", "usa.1") else "OpenFootball",
         "stats": stats
     })
 
@@ -2412,7 +2583,12 @@ def predict(
             competition
         )
 
-    if home_fd and home_of:
+    if competition in ("ELC", "SAU1", "SCO1", "PPL", "TUR1", "EFL1", "EFL2", "ARG1", "BRA1", "NOR1", "SWE1", "KOR1", "JPN1", "ESP2", "AUS1", "FAC", "EFL_CUP", "EL", "MEX1", "CDR", "COPPA", "CDF", "MLS") and home_of and away_of:
+
+        home_gf = home_of["avg_gf"]
+        home_ga = home_of["avg_ga"]
+
+    elif home_fd and home_of:
 
         home_gf = (
             home_fd["avg_gf"] * 0.70
@@ -2438,7 +2614,12 @@ def predict(
 
         return None, "Home team: " + str(home_error)
 
-    if away_fd and away_of:
+    if competition in ("ELC", "SAU1", "SCO1", "PPL", "TUR1", "EFL1", "EFL2", "ARG1", "BRA1", "NOR1", "SWE1", "KOR1", "JPN1", "ESP2", "AUS1", "FAC", "EFL_CUP", "EL", "MEX1", "CDR", "COPPA", "CDF", "MLS") and away_of:
+
+        away_gf = away_of["avg_gf"]
+        away_ga = away_of["avg_ga"]
+
+    elif away_fd and away_of:
 
         away_gf = (
             away_fd["avg_gf"] * 0.70
@@ -2470,7 +2651,7 @@ def predict(
         data_sources.append("Football-Data")
 
     if home_of or away_of:
-        data_sources.append("OpenFootball")
+        data_sources.append("League-specific results feed")
 
     home_xg = max(
         0.15,
@@ -3213,6 +3394,18 @@ def finished():
                     (match.get("awayTeam") or {}).get("name", "Away")
 
                 ])
+
+        elif comp in ("ELC", "SAU1", "SCO1", "PPL", "TUR1", "EFL1", "EFL2", "ARG1", "BRA1", "NOR1", "SWE1", "KOR1", "JPN1", "ESP2", "AUS1", "FAC", "EFL_CUP", "EL", "MEX1", "CDR", "COPPA", "CDF", "MLS"):
+            league = OPENFOOTBALL_COMPETITIONS.get(comp)
+            matches = get_openfootball_matches(league, "2026-27") if league else []
+            for match in matches:
+                score_data = match.get("score", {})
+                score = score_data.get("ft", []) if isinstance(score_data, dict) else score_data
+                if isinstance(score, list) and len(score) == 2:
+                    rows.append([(match.get("date") or "")[:10], match.get("team1", "Home"),
+                                 str(score[0]) + " - " + str(score[1]), match.get("team2", "Away")])
+            if not rows:
+                err = "No completed matches available from the league data source yet."
 
     return render(
         "finished",
