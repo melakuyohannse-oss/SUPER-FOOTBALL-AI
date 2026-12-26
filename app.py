@@ -16,7 +16,8 @@ import hmac
 import requests
 import xml.etree.ElementTree as ET
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import wraps
 from flask import (
@@ -980,7 +981,8 @@ NEWS_CACHE = {
     "items": []
 }
 
-NEWS_CACHE_SECONDS = 300
+NEWS_CACHE_SECONDS = 180
+NEWS_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
 
 # ============================================================
 # FOOTBALL NEWS SOURCES
@@ -993,7 +995,10 @@ NEWS_FEEDS = {
     "ESPN": (
         "https://news.google.com/rss/search?"
         "q=site:espn.com/soccer&hl=en-US&gl=US&ceid=US:en"
-    )
+    ),
+    # Sports Mole publishes previews, team news and predictions. Its feed is
+    # used for headlines/excerpts and links only; full articles are not copied.
+    "Sports Mole": "https://www.sportsmole.co.uk/football/rss.xml"
 }
 
 # ============================================================
@@ -1446,6 +1451,29 @@ footer {
 <div class="small">EXPECTED GOALS (xG)</div>
 </div>
 
+<div class="notice">
+<b>Prediction Confidence: {{prediction.confidence.label}}</b>
+ · Model confidence score: {{prediction.confidence.score}}/100
+<br><span class="small">Based on probability separation, available match history and data sources. This is not a guarantee.</span>
+</div>
+
+<div class="notice">
+<h3>🧠 Sports Mole Match Intelligence</h3>
+<p>{{prediction.sports_mole_context.status}}</p>
+{% if prediction.sports_mole_context['items'] %}
+{% for article in prediction.sports_mole_context['items'] %}
+<div class="row"><b>{{article.title}}</b></div>
+{% if article.description %}<p class="small">{{article.description}}</p>{% endif %}
+<div class="small">{{article.categories|join(' · ') if article.categories else 'Football news'}} · {{article.published}}</div>
+<a href="{{article.link}}" target="_blank" rel="noopener noreferrer">Read Sports Mole source →</a>
+{% endfor %}
+{% else %}
+<p class="small">No matching Sports Mole feed item was found. The statistical prediction continues using available match data.</p>
+{% endif %}
+<p class="small">{{prediction.sports_mole_context.disclaimer}}</p>
+<p class="small"><b>Decision rule:</b> SFAI calculates its own probabilities from match data. Sports Mole reports are evidence for review, not copied predictions; unconfirmed injury or lineup claims do not automatically alter probabilities.</p>
+</div>
+
 <h3>📊 Match Outcome Probabilities</h3>
 
 {% for label,key in [('Home Win','home'),('Draw','draw'),('Away Win','away')] %}
@@ -1722,8 +1750,22 @@ Form sample: {{prediction.home_played}} home-team matches, {{prediction.away_pla
 <div class="row"><span>Evaluated</span><b>{{total}}</b></div>
 <div class="row"><span>Correct 1X2</span><b>{{correct}} ({{rate}}%)</b></div>
 <div class="row"><span>Exact Score</span><b>{{exact}} ({{exact_rate}}%)</b></div>
+<div class="row"><span>1X2 Brier Score</span><b>{% if brier_score is not none %}{{brier_score}} (lower is better){% else %}Not enough evaluated data{% endif %}</b></div>
+<h3>Goal Market Evaluation</h3>
+{% for label,values in market_rates.items() %}
+<div class="row"><span>{{label}}</span><b>{{values[0]}}/{{values[1]}}{% if values[1] %} ({{values[2]}}%){% endif %}</b></div>
+{% endfor %}
+<h3>Confidence Performance</h3>
+{% if confidence_stats %}
+{% for label,values in confidence_stats.items() %}
+<div class="row"><span>{{label}}</span><b>{{values[0]}}/{{values[1]}} correct 1X2</b></div>
+{% endfor %}
+{% else %}<p class="small">Confidence performance will appear after predictions are evaluated.</p>{% endif %}
 
-<h3>Evaluate Prediction</h3>
+<h3>Automatic Result Check</h3>
+<form method="post"><button name="action" value="auto_check">CHECK VERIFIED COMPLETED RESULTS</button></form>
+<p class="small">Only unique exact team matches with a result date after the saved prediction date are auto-evaluated. Same-day predictions remain manual to avoid false scoring.</p>
+<h3>Evaluate Prediction Manually</h3>
 {% if pending %}
 <form method="post">
 <label>Pending Prediction</label>
@@ -1919,7 +1961,8 @@ async function loadFootballNews(){
     if(!box) return;
 
     try{
-        const response=await fetch("/api/news");
+        const response=await fetch("/api/news?refresh="+Date.now(),{cache:"no-store"});
+        if(!response.ok) throw new Error("News request failed: "+response.status);
         const articles=await response.json();
 
         box.innerHTML="";
@@ -1929,7 +1972,7 @@ async function loadFootballNews(){
             return;
         }
 
-        status.textContent="Latest football news";
+        status.textContent="Latest football news • Updated automatically";
 
         articles.forEach(article=>{
             const card=document.createElement("div");
@@ -2101,100 +2144,184 @@ def get_news_image(item):
     return ""
 
 
-def fetch_news():
+def _news_timestamp(value):
+    """Convert RSS/Atom publication dates to UTC epoch seconds."""
+    if not value:
+        return 0
+    value = clean_news_text(value)
+    try:
+        dt = parsedate_to_datetime(value)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except Exception:
+        pass
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except Exception:
+        return 0
 
+
+def classify_match_news(article):
+    """Classify only what the published headline/excerpt explicitly says."""
+    text = (article.get("title", "") + " " + article.get("description", "")).lower()
+    categories = []
+    rules = {
+        "Injury news": ("injury", "injured", "injury blow", "fitness test", "ruled out", "hamstring", "knee injury", "ankle injury", "muscle injury"),
+        "Suspension news": ("suspended", "suspension", "ban", "red card", "yellow-card ban"),
+        "Predicted lineups": ("predicted lineup", "predicted line-up", "predicted xi", "starting lineup", "starting line-up", "team news", "lineup"),
+        "Match previews": ("preview", "match preview", "prediction", "predicted score", "team news", "kick-off"),
+        "Team form / match reports": ("match report", "form", "unbeaten", "winless", "victory", "defeat", "draw", "last match"),
+        "Tactical analysis": ("tactical", "formation", "pressing", "counter-attack", "counterattack", "possession", "strategy", "analysis")
+    }
+    for label, words in rules.items():
+        if any(word in text for word in words):
+            categories.append(label)
+    return categories
+
+
+def _team_text_key(value):
+    value = (value or "").lower()
+    value = re.sub(r"\b(fc|afc|cf|sc|club)\b", " ", value)
+    return re.sub(r"[^a-z0-9]+", "", value)
+
+
+def get_sports_mole_match_context(home_name, away_name, limit=8):
+    """Return recent Sports Mole evidence mentioning either selected team.
+
+    This is supporting context only. It deliberately does not turn an
+    unverified RSS headline into a confirmed injury or change model odds.
+    """
+    home_key = _team_text_key(home_name)
+    away_key = _team_text_key(away_name)
+    matches = []
+    for article in fetch_news():
+        if article.get("source") != "Sports Mole":
+            continue
+        searchable = _team_text_key(article.get("title", "") + " " + article.get("description", ""))
+        # Team names are matched conservatively; very short names are skipped.
+        home_hit = len(home_key) >= 5 and home_key in searchable
+        away_hit = len(away_key) >= 5 and away_key in searchable
+        if not (home_hit or away_hit):
+            continue
+        item = dict(article)
+        item["categories"] = classify_match_news(article)
+        item["matched_teams"] = [name for name, hit in ((home_name, home_hit), (away_name, away_hit)) if hit]
+        matches.append(item)
+    matches.sort(key=lambda x: x.get("timestamp", 0), reverse=True)
+    return {
+        "available": bool(matches),
+        "items": matches[:limit],
+        "status": "Recent Sports Mole articles matched to the selected teams." if matches else "No recent Sports Mole article could be matched to these teams.",
+        "disclaimer": "Headlines and short RSS excerpts are supporting context, not confirmation. Verify injuries, suspensions and lineups with official club or competition sources."
+    }
+
+
+def fetch_news(force=False):
+    """Fetch fresh RSS/Atom stories, discard expired items and sort by real date."""
     now = time.time()
-
-    if (
-        NEWS_CACHE["items"]
-        and now - NEWS_CACHE["time"] < NEWS_CACHE_SECONDS
-    ):
+    if (not force and NEWS_CACHE["items"]
+            and now - NEWS_CACHE["time"] < NEWS_CACHE_SECONDS):
         return NEWS_CACHE["items"]
 
     news = []
     seen = set()
+    successful_sources = 0
 
     for source, feed_url in NEWS_FEEDS.items():
-
         try:
-
-            response = session.get(feed_url, timeout=12)
+            response = session.get(
+                feed_url, timeout=(5, 12),
+                headers={"Cache-Control": "no-cache", "Pragma": "no-cache",
+                         "User-Agent": "SUPER-FOOTBALL-AI/1.0"}
+            )
             response.raise_for_status()
-
             root = ET.fromstring(response.content)
+            successful_sources += 1
 
             for item in root.iter():
-
-                if not (
-                    item.tag.lower().endswith("item")
-                    or item.tag.lower().endswith("entry")
-                ):
+                tag_name = item.tag.rsplit("}", 1)[-1].lower()
+                if tag_name not in ("item", "entry"):
                     continue
 
-                title = ""
-                link = ""
-                description = ""
-                published = ""
-
+                title = link = description = published = ""
                 for child in item:
+                    tag = child.tag.rsplit("}", 1)[-1].lower()
+                    if tag == "title":
+                        title = clean_news_text("".join(child.itertext()))
+                    elif tag == "link":
+                        link = child.attrib.get("href", "") or (child.text or "").strip()
+                        if not link:
+                            for rel in child:
+                                if rel.attrib.get("href"):
+                                    link = rel.attrib["href"]
+                                    break
+                    elif tag in ("description", "summary", "content", "encoded"):
+                        text_value = " ".join(child.itertext())
+                        if text_value and len(clean_news_text(text_value)) > len(description):
+                            description = clean_news_text(text_value)
+                    elif tag in ("pubdate", "published", "updated", "date", "issued"):
+                        candidate = clean_news_text("".join(child.itertext()))
+                        # Prefer updated time when the publisher supplies it.
+                        if candidate and (not published or tag in ("updated", "pubdate", "published")):
+                            published = candidate
 
-                    tag = child.tag.lower()
-
-                    if tag.endswith("title"):
-                        title = clean_news_text(child.text)
-
-                    elif tag.endswith("link"):
-                        link = (
-                            child.attrib.get("href", "")
-                            or (child.text or "")
-                        )
-
-                    elif (
-                        tag.endswith("description")
-                        or tag.endswith("summary")
-                    ):
-                        description = clean_news_text(child.text)
-
-                    elif (
-                        tag.endswith("pubdate")
-                        or tag.endswith("published")
-                    ):
-                        published = clean_news_text(child.text)
-
-                if not title or not link or link in seen:
+                if not title or not link or not link.startswith("http"):
                     continue
 
-                if not link.startswith("http"):
+                timestamp = _news_timestamp(published)
+                # Unknown dates and stories older than seven days are excluded.
+                if not timestamp or now - timestamp > NEWS_MAX_AGE_SECONDS or timestamp > now + 86400:
                     continue
 
-                seen.add(link)
+                canonical = link.split("#", 1)[0].rstrip("/")
+                dedupe_key = re.sub(r"[^a-z0-9]", "", title.lower())
+                if canonical in seen or dedupe_key in seen:
+                    continue
+                seen.add(canonical)
+                seen.add(dedupe_key)
 
                 news.append({
                     "title": title,
                     "link": link,
-                    "description": description[:300],
+                    "description": description[:400],
                     "source": source,
                     "published": published,
+                    "timestamp": timestamp,
                     "image": get_news_image(item)
                 })
 
         except Exception as e:
             print("NEWS ERROR:", source, e)
 
-    news.sort(
-        key=lambda x: x["published"],
-        reverse=True
-    )
+    news.sort(key=lambda item: item["timestamp"], reverse=True)
 
-    NEWS_CACHE["time"] = now
-    NEWS_CACHE["items"] = news[:40]
+    # Replace the old list only after at least one feed has responded.
+    # This avoids wiping the cache during a temporary network outage.
+    if successful_sources:
+        NEWS_CACHE["time"] = now
+        NEWS_CACHE["items"] = news[:40]
+    else:
+        # Never keep displaying stale headlines indefinitely during an outage.
+        NEWS_CACHE["items"] = [
+            item for item in NEWS_CACHE["items"]
+            if now - item.get("timestamp", 0) <= NEWS_MAX_AGE_SECONDS
+        ][:40]
+        NEWS_CACHE["time"] = now
 
     return NEWS_CACHE["items"]
 
 
 @app.route("/api/news")
 def api_news():
-    return jsonify(fetch_news())
+    force = request.args.get("refresh") is not None
+    response = jsonify(fetch_news(force=force))
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    return response
 
 
 # ============================================================
@@ -2530,6 +2657,22 @@ ESPN_LOGO_LEAGUES = {
     "DED": "ned.1"
 }
 
+# ESPN competition IDs used for official standings when Football-Data.org
+# does not cover a competition. Keep these separate from logo-only mappings.
+ESPN_STANDINGS_LEAGUES = {
+    "PL": "eng.1", "PD": "esp.1", "BL1": "ger.1", "SA": "ita.1",
+    "FL1": "fra.1", "CL": "uefa.champions", "DED": "ned.1",
+    "ELC": "eng.2", "SAU1": "ksa.1", "SCO1": "sco.1",
+    "PPL": "por.1", "TUR1": "tur.1", "EFL1": "eng.3",
+    "EFL2": "eng.4", "ARG1": "arg.1", "BRA1": "bra.1",
+    "NOR1": "nor.1", "SWE1": "swe.1", "KOR1": "kor.1",
+    "JPN1": "jpn.1", "ESP2": "esp.2", "AUS1": "aus.1",
+    "FAC": "eng.fa", "EFL_CUP": "eng.league_cup",
+    "EL": "uefa.europa", "MEX1": "mex.1",
+    "CDR": "esp.copa_del_rey", "COPPA": "ita.coppa_italia",
+    "CDF": "fra.coupe_de_france", "MLS": "usa.1"
+}
+
 ESPN_API_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer/"
 ESPN_TEAM_DIRECTORY_CACHE = {}
 ESPN_TEAM_SCHEDULE_CACHE = {}
@@ -2786,10 +2929,10 @@ def get_espn_league_matches(league, season="2026-27"):
 
 
 def get_espn_standings_rows(league):
-    """Try ESPN's standings endpoint and normalize it to the app's table rows."""
+    """Read ESPN's official table order and normalize soccer statistics."""
     url = "https://site.api.espn.com/apis/v2/sports/soccer/" + league + "/standings"
     try:
-        response = session.get(url, timeout=18)
+        response = session.get(url, timeout=(6, 15))
         response.raise_for_status()
         payload = response.json()
     except Exception as e:
@@ -2797,12 +2940,15 @@ def get_espn_standings_rows(league):
         return []
 
     entries = []
-
     def find_entries(node):
         if isinstance(node, dict):
             standings = node.get("standings")
             if isinstance(standings, dict) and isinstance(standings.get("entries"), list):
                 entries.extend(standings["entries"])
+            elif isinstance(standings, list):
+                for block in standings:
+                    if isinstance(block, dict) and isinstance(block.get("entries"), list):
+                        entries.extend(block["entries"])
             if isinstance(node.get("entries"), list):
                 entries.extend(node["entries"])
             for value in node.values():
@@ -2811,12 +2957,11 @@ def get_espn_standings_rows(league):
         elif isinstance(node, list):
             for value in node:
                 find_entries(value)
-
     find_entries(payload)
 
-    # Remove repeated entry objects while preserving order.
-    unique_entries = []
-    seen = set()
+    # Keep the first occurrence of each club; ESPN's first table block is
+    # normally the overall standings, while later blocks may be subgroups.
+    unique_entries, seen = [], set()
     for entry in entries:
         if not isinstance(entry, dict):
             continue
@@ -2827,54 +2972,70 @@ def get_espn_standings_rows(league):
         seen.add(team_id)
         unique_entries.append(entry)
 
-    def stat_number(stats, names):
-        for stat in stats:
-            if str(stat.get("name", "")).lower() in names:
+    def stat_map(entry):
+        raw = entry.get("stats") or []
+        if isinstance(raw, dict):
+            raw = raw.get("stats") or []
+        result = {}
+        if isinstance(raw, list):
+            for stat in raw:
+                if not isinstance(stat, dict):
+                    continue
+                key = str(stat.get("name") or stat.get("abbreviation") or "").lower().replace("_", "")
                 value = stat.get("value")
-                if value is None:
+                if value is None or value == "":
                     value = stat.get("displayValue")
-                try:
-                    return int(float(value))
-                except (TypeError, ValueError):
-                    return 0
-        return 0
+                if key:
+                    result[key] = value
+        return result
+
+    def number(stats, aliases, default=0):
+        for key in aliases:
+            value = stats.get(key)
+            if value is None or value == "":
+                continue
+            try:
+                return int(float(str(value).replace(",", "")))
+            except (TypeError, ValueError):
+                continue
+        return default
 
     rows = []
-    for entry in unique_entries:
+    for source_index, entry in enumerate(unique_entries, 1):
         team = entry.get("team") or {}
         name = team.get("displayName") or team.get("name")
         if not name:
             continue
-        stats = entry.get("stats") or []
-        if isinstance(stats, dict):
-            stats = stats.get("stats") or []
-        if not isinstance(stats, list):
-            stats = []
+        stats = stat_map(entry)
+        played = number(stats, ("gamesplayed", "played", "matchesplayed", "gp"))
+        wins = number(stats, ("wins", "win", "won", "w"))
+        draws = number(stats, ("ties", "draws", "draw", "d"))
+        losses = number(stats, ("losses", "loss", "lost", "l"))
+        goals_for = number(stats, ("pointsfor", "goalsfor", "gf", "for"))
+        goals_against = number(stats, ("pointsagainst", "goalsagainst", "ga", "against"))
+        if not played:
+            played = wins + draws + losses
+        goal_difference = number(stats, ("pointdifferential", "goaldifference", "differential", "gd"), goals_for - goals_against)
+        points = number(stats, ("points", "totalpoints", "pts"), wins * 3 + draws)
 
-        played = stat_number(stats, {"gamesplayed", "played", "matchesplayed"})
-        wins = stat_number(stats, {"wins", "win"})
-        draws = stat_number(stats, {"ties", "draws", "draw"})
-        losses = stat_number(stats, {"losses", "loss"})
-        goals_for = stat_number(stats, {"pointsfor", "goalsfor", "for"})
-        goals_against = stat_number(stats, {"pointsagainst", "goalsagainst", "against"})
-        points = stat_number(stats, {"points", "totalpoints"})
-        gd = stat_number(stats, {"pointdifferential", "goaldifference", "differential"})
-        if not gd:
-            gd = goals_for - goals_against
+        # Prefer ESPN's supplied rank/position. If absent, retain its official
+        # table order instead of re-ranking with an incomplete tie-break rule.
+        official_rank = number(stats, ("rank", "position", "standing"), 0)
+        if not official_rank:
+            try:
+                official_rank = int(entry.get("rank") or entry.get("position") or source_index)
+            except (TypeError, ValueError):
+                official_rank = source_index
 
         logos = team.get("logos") or []
         logo = team.get("logo") or ""
         if not logo and logos and isinstance(logos[0], dict):
             logo = logos[0].get("href") or logos[0].get("url") or ""
-        rows.append([0, name, played, wins, draws, losses,
-                     goals_for, goals_against, gd, points, logo])
+        rows.append([official_rank, name, played, wins, draws, losses,
+                     goals_for, goals_against, goal_difference, points, logo])
 
-    if not rows:
-        return []
-
-    rows.sort(key=lambda row: (row[9], row[8], row[6]), reverse=True)
-    for position, row in enumerate(rows, 1):
-        row[0] = position
+    # Do not sort by our own approximation: preserve the provider's rank/order.
+    rows.sort(key=lambda row: row[0])
     return rows
 
 
@@ -3580,6 +3741,36 @@ def pois(lam, goals):
     )
 
 
+def calculate_prediction_confidence(prediction):
+    """Conservative confidence label; not a guarantee or win probability."""
+    probs = [
+        float(prediction.get("home", 0) or 0),
+        float(prediction.get("draw", 0) or 0),
+        float(prediction.get("away", 0) or 0)
+    ]
+    probs.sort(reverse=True)
+    top = probs[0] if probs else 0.0
+    margin = (probs[0] - probs[1]) if len(probs) > 1 else 0.0
+    home_n = int(prediction.get("home_played", 0) or 0)
+    away_n = int(prediction.get("away_played", 0) or 0)
+    source_count = len(set(prediction.get("data_sources", []) or []))
+    min_sample = min(home_n, away_n)
+
+    # HIGH is deliberately difficult to earn: sufficient history, more than
+    # one source, and a clear 1X2 favourite are all required.
+    if min_sample >= 12 and source_count >= 2 and top >= 0.50 and margin >= 0.15:
+        label = "HIGH"
+    elif min_sample >= 5 and top >= 0.40 and margin >= 0.07:
+        label = "MEDIUM"
+    else:
+        label = "LOW"
+
+    score = round(min(100, max(0, (top * 55) + (margin * 180) + min(min_sample, 20) * 1.1 + min(source_count, 3) * 3)))
+    return {"label": label, "score": score, "sample": min_sample,
+            "sources": source_count, "top_probability": round(top, 4),
+            "margin": round(margin, 4)}
+
+
 def predict(
     home_id,
     away_id,
@@ -3775,7 +3966,8 @@ def predict(
 
         "data_sources": data_sources,
         "home_analysis": home_analysis,
-        "away_analysis": away_analysis
+        "away_analysis": away_analysis,
+        "sports_mole_context": get_sports_mole_match_context(home_name, away_name) if home_name and away_name else {"available": False, "items": [], "status": "Team names unavailable.", "disclaimer": ""}
 
     }
 
@@ -3827,6 +4019,8 @@ def predict(
         "cards": {"label": "Total Cards", "mean": card_mean, "basis": "League-neutral baseline estimate", "lines": {"Over 3.5": market_over_probability(card_mean, 3.5), "Over 4.5": market_over_probability(card_mean, 4.5), "Over 5.5": market_over_probability(card_mean, 5.5)}},
         "shots": {"label": "Total Shots", "mean": shot_mean, "basis": "League-neutral baseline estimate", "lines": {"Over 21.5": market_over_probability(shot_mean, 21.5), "Over 23.5": market_over_probability(shot_mean, 23.5), "Over 25.5": market_over_probability(shot_mean, 25.5)}}
     }
+
+    result["confidence"] = calculate_prediction_confidence(result)
 
     return result, None
 
@@ -3902,6 +4096,12 @@ def save_prediction(comp, home, away, pred):
         "home_probability": pred["home"],
         "draw_probability": pred["draw"],
         "away_probability": pred["away"],
+        "over15_probability": pred.get("over15"),
+        "over25_probability": pred.get("over25"),
+        "over35_probability": pred.get("over35"),
+        "btts_probability": pred.get("btts"),
+        "confidence": pred.get("confidence", {"label": "LOW", "score": 0}),
+        "model_version": "poisson-self-eval-v1",
 
         "top_score": [
             pred["scores"][0][0],
@@ -3918,6 +4118,119 @@ def save_prediction(comp, home, away, pred):
     })
 
     save_history(history)
+
+
+def get_verified_results_for_prediction(item):
+    """Return normalized completed results from existing providers for one saved prediction."""
+    comp = str(item.get("competition", "")).upper()
+    results = []
+
+    # Football-Data.org: official competition match results when this app has access.
+    if comp in FOOTBALL_DATA_COMPETITIONS:
+        data, err = api_get("/competitions/" + comp + "/matches", {"status": "FINISHED", "limit": 100})
+        if data:
+            for match in data.get("matches", []):
+                score = (match.get("score") or {}).get("fullTime") or {}
+                try:
+                    hg, ag = int(score.get("home")), int(score.get("away"))
+                except (TypeError, ValueError):
+                    continue
+                results.append({
+                    "date": match.get("utcDate") or "",
+                    "team1": (match.get("homeTeam") or {}).get("name", ""),
+                    "team2": (match.get("awayTeam") or {}).get("name", ""),
+                    "score": {"ft": [hg, ag]}, "source": "Football-Data.org"
+                })
+
+    # OpenFootball match files are used for competitions mapped to that feed.
+    league = OPENFOOTBALL_COMPETITIONS.get(comp)
+    if league:
+        try:
+            for match in get_openfootball_matches(league, "2026-27"):
+                score = match.get("score", {})
+                score = score.get("ft", []) if isinstance(score, dict) else score
+                if isinstance(score, (list, tuple)) and len(score) == 2:
+                    try:
+                        hg, ag = int(score[0]), int(score[1])
+                    except (TypeError, ValueError):
+                        continue
+                    results.append({"date": match.get("date", ""), "team1": match.get("team1", ""),
+                                    "team2": match.get("team2", ""), "score": {"ft": [hg, ag]},
+                                    "source": "OpenFootball"})
+        except Exception as exc:
+            print("OpenFootball auto-evaluation unavailable:", comp, str(exc)[:120])
+
+    # ESPN team schedules provide results for the wider competition set.
+    espn_league = globals().get("FIXTURE_ESPN_LEAGUES", {}).get(comp)
+    if espn_league:
+        for team_name in (item.get("home", ""), item.get("away", "")):
+            try:
+                for match in get_espn_team_history(team_name, espn_league, "2026-27"):
+                    match = dict(match)
+                    match["source"] = "ESPN"
+                    results.append(match)
+            except Exception as exc:
+                print("ESPN auto-evaluation unavailable:", comp, str(exc)[:120])
+
+    # De-duplicate provider overlaps without discarding their source label.
+    unique = {}
+    for match in results:
+        key = (str(match.get("date", ""))[:10],
+               normalize_team_name(match.get("team1", "")),
+               normalize_team_name(match.get("team2", "")),
+               tuple((match.get("score") or {}).get("ft", [])))
+        if key[1] and key[2] and len(key[3]) == 2:
+            unique[key] = match
+    return list(unique.values())
+
+
+def auto_evaluate_safe_predictions(items):
+    """Auto-score only unique, exact-team results dated AFTER prediction day.
+
+    Same-day results stay pending because this app does not store kickoff time
+    at prediction creation; evaluating them could score a prediction made late.
+    """
+    updated = 0
+    message_parts = []
+    by_comp = {}
+    for index, item in enumerate(items):
+        if item.get("evaluated"):
+            continue
+        by_comp.setdefault(str(item.get("competition", "")).upper(), []).append((index, item))
+
+    for comp, group in by_comp.items():
+        all_results = []
+        for _, item in group:
+            all_results.extend(get_verified_results_for_prediction(item))
+        for index, item in group:
+            saved_day = str(item.get("date_saved", ""))[:10]
+            home = normalize_team_name(item.get("home", ""))
+            away = normalize_team_name(item.get("away", ""))
+            candidates = []
+            for match in all_results:
+                match_day = str(match.get("date", ""))[:10]
+                if not saved_day or not match_day or match_day <= saved_day:
+                    continue
+                if normalize_team_name(match.get("team1", "")) == home and normalize_team_name(match.get("team2", "")) == away:
+                    score = (match.get("score") or {}).get("ft", [])
+                    if isinstance(score, (list, tuple)) and len(score) == 2:
+                        candidates.append((match, score))
+            if len(candidates) == 1:
+                match, score = candidates[0]
+                try:
+                    item["actual_home"], item["actual_away"] = int(score[0]), int(score[1])
+                except (TypeError, ValueError):
+                    continue
+                item["evaluated"] = True
+                item["evaluation_source"] = match.get("source", "Verified provider")
+                item["result_date"] = str(match.get("date", ""))[:10]
+                updated += 1
+
+    if updated:
+        save_history(items)
+        message_parts.append(str(updated) + " prediction(s) evaluated from completed results.")
+    message_parts.append("Same-day predictions remain pending for manual verification because kickoff time was not recorded.")
+    return updated, " ".join(message_parts)
 
 
 # ============================================================
@@ -3957,6 +4270,9 @@ def render(page, **kwargs):
         "total": 0,
         "correct": 0,
         "rate": 0,
+        "brier_score": None,
+        "market_rates": {},
+        "confidence_stats": {},
         "exact": 0,
         "exact_rate": 0,
 
@@ -4408,7 +4724,15 @@ def table():
                 "/competitions/" + comp + "/standings"
             )
         else:
-            err = "Using public results feed for this competition."
+            espn_league = ESPN_STANDINGS_LEAGUES.get(comp)
+            if espn_league:
+                rows = get_espn_standings_rows(espn_league)
+                if rows:
+                    record_search("League Table", COMPETITIONS.get(comp, comp))
+                else:
+                    err = "Official standings are temporarily unavailable; trying completed match results."
+            else:
+                err = "Using public results feed for this competition."
 
         if data:
 
@@ -4883,32 +5207,35 @@ def accuracy():
     items = load_history()
     err = None
 
+    message = None
     if request.method == "POST":
+        if request.form.get("action") == "auto_check":
+            updated, message = auto_evaluate_safe_predictions(items)
+        else:
+            try:
+                index = int(request.form.get("index"))
 
-        try:
+                actual_home = int(request.form.get("actual_home"))
+                actual_away = int(request.form.get("actual_away"))
 
-            index = int(request.form.get("index"))
+                if (
+                    actual_home < 0
+                    or actual_away < 0
+                    or index < 0
+                    or index >= len(items)
+                    or items[index].get("evaluated")
+                ):
+                    raise ValueError
 
-            actual_home = int(request.form.get("actual_home"))
-            actual_away = int(request.form.get("actual_away"))
+                items[index]["evaluated"] = True
+                items[index]["actual_home"] = actual_home
+                items[index]["actual_away"] = actual_away
 
-            if (
-                actual_home < 0
-                or actual_away < 0
-                or index < 0
-                or index >= len(items)
-                or items[index].get("evaluated")
-            ):
-                raise ValueError
+                save_history(items)
 
-            items[index]["evaluated"] = True
-            items[index]["actual_home"] = actual_home
-            items[index]["actual_away"] = actual_away
+            except (ValueError, TypeError):
+                err = "Invalid evaluation data."
 
-            save_history(items)
-
-        except (ValueError, TypeError):
-            err = "Invalid evaluation data."
 
     evaluated = [
         item for item in items
@@ -4953,6 +5280,62 @@ def accuracy():
 
     total = len(evaluated)
 
+    # Multiclass Brier score: lower is better; 0 is perfect.
+    brier_values = []
+    market_stats = {
+        "Over 1.5": [0, 0], "Over 2.5": [0, 0],
+        "Over 3.5": [0, 0], "BTTS": [0, 0]
+    }
+    confidence_stats = {}
+    for item in evaluated:
+        try:
+            ph = float(item.get("home_probability", 0) or 0)
+            pd = float(item.get("draw_probability", 0) or 0)
+            pa = float(item.get("away_probability", 0) or 0)
+            actual_idx = (0 if item.get("actual_home", 0) > item.get("actual_away", 0)
+                          else 1 if item.get("actual_home", 0) == item.get("actual_away", 0)
+                          else 2)
+            target = [1 if actual_idx == i else 0 for i in range(3)]
+            brier_values.append(sum((v - t) ** 2 for v, t in zip([ph, pd, pa], target)) / 3)
+        except (TypeError, ValueError):
+            pass
+
+        ah, aa = item.get("actual_home"), item.get("actual_away")
+        if ah is None or aa is None:
+            continue
+        actual_markets = {
+            "Over 1.5": (ah + aa >= 2), "Over 2.5": (ah + aa >= 3),
+            "Over 3.5": (ah + aa >= 4), "BTTS": (ah > 0 and aa > 0)
+        }
+        for label, actual_yes in actual_markets.items():
+            probability = item.get({"Over 1.5": "over15_probability", "Over 2.5": "over25_probability",
+                                    "Over 3.5": "over35_probability", "BTTS": "btts_probability"}[label])
+            if probability is not None:
+                try:
+                    predicted_yes = float(probability) >= 0.5
+                    market_stats[label][1] += 1
+                    if predicted_yes == actual_yes:
+                        market_stats[label][0] += 1
+                except (TypeError, ValueError):
+                    pass
+        conf = (item.get("confidence") or {}).get("label", "UNKNOWN")
+        confidence_stats.setdefault(conf, [0, 0])
+        confidence_stats[conf][1] += 1
+        try:
+            item_probs = [float(item.get("home_probability", 0) or 0),
+                          float(item.get("draw_probability", 0) or 0),
+                          float(item.get("away_probability", 0) or 0)]
+            item_predicted = item_probs.index(max(item_probs))
+            item_actual = (0 if ah > aa else 1 if ah == aa else 2)
+            if item_predicted == item_actual:
+                confidence_stats[conf][0] += 1
+        except (TypeError, ValueError):
+            pass
+
+    brier_score = round(sum(brier_values) / len(brier_values), 4) if brier_values else None
+    market_rates = {k: (v[0], v[1], round(v[0] / v[1] * 100, 1) if v[1] else 0)
+                    for k, v in market_stats.items()}
+
     pending = [
         (i, item)
         for i, item in enumerate(items)
@@ -4972,6 +5355,10 @@ def accuracy():
         exact=f"{exact}/{total}" if total else "0/0",
 
         exact_rate=round(exact / total * 100, 1) if total else 0,
+        brier_score=brier_score,
+        market_rates=market_rates,
+        confidence_stats=confidence_stats,
+        message=message,
 
         pending=pending,
 
