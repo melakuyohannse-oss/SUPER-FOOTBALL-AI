@@ -17,6 +17,7 @@ import requests
 import xml.etree.ElementTree as ET
 
 from datetime import datetime, timedelta
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import wraps
 from flask import (
     Flask, request, render_template_string, jsonify,
@@ -41,8 +42,9 @@ ANALYTICS_DB = os.path.join(
     "super_football_analytics.db"
 )
 
-FD_TOKEN = os.getenv("FD_TOKEN", "")
-
+# API credentials (replace with newly rotated keys after testing)
+FD_TOKEN = os.getenv("FD_TOKEN", "").strip()
+API_FOOTBALL_KEY = os.getenv("API_FOOTBALL_KEY", "").strip()
 ADMIN_PASSWORD = os.getenv("SUPER_FOOTBALL_ADMIN_PASSWORD", "")
 
 app = Flask(__name__)
@@ -117,6 +119,84 @@ OPENFOOTBALL_COMPETITIONS = {
     "CDF": "fra.coupe_de_france",
     "MLS": "usa.1"
 }
+
+# Competitions represented by synthetic local IDs must never be sent to Football-Data.
+FOOTBALL_DATA_COMPETITIONS = {"PL", "PD", "BL1", "SA", "FL1", "CL"}
+
+
+def is_local_team_id(team_id):
+    try:
+        value = int(team_id)
+    except (TypeError, ValueError):
+        return True
+    return value >= 800000
+
+
+def openfootball_standings_rows(comp, season="2026-27"):
+    league = OPENFOOTBALL_COMPETITIONS.get(comp)
+    if not league:
+        return []
+
+    if league in ESPN_ADAPTED_LEAGUES:
+        direct_rows = get_espn_standings_rows(league)
+        if direct_rows:
+            return direct_rows
+
+    matches = get_openfootball_matches(league, season)
+    table = {}
+
+    for match in matches:
+        score_data = match.get("score", {})
+        score = score_data.get("ft", []) if isinstance(score_data, dict) else score_data
+        if not isinstance(score, list) or len(score) != 2:
+            continue
+        try:
+            hg, ag = int(score[0]), int(score[1])
+        except (TypeError, ValueError):
+            continue
+
+        home = (match.get("team1") or "").strip()
+        away = (match.get("team2") or "").strip()
+        if not home or not away:
+            continue
+
+        for name in (home, away):
+            if name not in table:
+                table[name] = {"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0}
+
+        table[home]["p"] += 1
+        table[away]["p"] += 1
+        table[home]["gf"] += hg
+        table[home]["ga"] += ag
+        table[away]["gf"] += ag
+        table[away]["ga"] += hg
+
+        if hg > ag:
+            table[home]["w"] += 1
+            table[away]["l"] += 1
+            table[home]["pts"] += 3
+        elif hg < ag:
+            table[away]["w"] += 1
+            table[home]["l"] += 1
+            table[away]["pts"] += 3
+        else:
+            table[home]["d"] += 1
+            table[away]["d"] += 1
+            table[home]["pts"] += 1
+            table[away]["pts"] += 1
+
+    ordered = sorted(
+        table.items(),
+        key=lambda item: (item[1]["pts"], item[1]["gf"] - item[1]["ga"], item[1]["gf"]),
+        reverse=True
+    )
+    logo_by_name = get_competition_logo_map(comp)
+    return [
+        [i, name, v["p"], v["w"], v["d"], v["l"], v["gf"], v["ga"],
+         v["gf"] - v["ga"], v["pts"], logo_by_name.get(normalize_team_name(name), "")]
+        for i, (name, v) in enumerate(ordered, 1)
+    ]
+
 
 session = requests.Session()
 session.headers.update({
@@ -986,12 +1066,6 @@ body {
 
 .brandname span { color:var(--cyan); }
 
-.global {
-    border:1px solid #34558c;
-    border-radius:30px;
-    padding:10px 14px;
-    background:#0b1730;
-}
 
 .hero {
     border:1px solid #174a91;
@@ -1228,6 +1302,34 @@ footer {
     margin-top:10px;
 }
 
+
+
+.club-logo{width:28px;height:28px;object-fit:contain;vertical-align:middle;flex:0 0 28px}
+.club-logo-small{width:24px;height:24px;object-fit:contain;vertical-align:middle;margin-right:8px}
+.team-select-row{display:flex;align-items:center;gap:9px;margin:6px 0 12px}
+.team-select-row select{flex:1;min-width:0;margin:0}
+.team-select-row img{width:32px;height:32px;object-fit:contain;flex:0 0 32px}
+.prediction-teams{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 14px;font-weight:900}
+.prediction-team{display:flex;align-items:center;gap:7px}
+.prediction-team img{width:34px;height:34px;object-fit:contain}
+.table-team{display:flex;align-items:center;gap:8px;min-width:145px}
+.table-team img{width:27px;height:27px;object-fit:contain;flex:0 0 27px}
+
+.fixture-controls{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:14px 0}
+.fixture-filter{margin:0;padding:11px 5px;background:#142746;color:#d9eaff;border:1px solid #35547c;font-size:13px}
+.fixture-filter.active{background:linear-gradient(100deg,#087cff,#00c8ff);color:#001326}
+.fixture-day{margin:20px 0 8px;color:#69e4ff;font-weight:900;font-size:14px;border-bottom:1px solid #29466e;padding-bottom:8px}
+.fixture-league{margin:13px 0 7px;padding:10px 12px;background:#142746;border-radius:9px;color:#f7bd32;font-weight:900;font-size:13px}
+.fixture-match{display:grid;grid-template-columns:minmax(0,1fr) 62px minmax(0,1fr);gap:7px;align-items:center;padding:13px 8px;border-bottom:1px solid #223b5e}
+.fixture-team{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;font-weight:700}
+.fixture-team.away{justify-content:flex-end;text-align:right}
+.fixture-team img{width:29px;height:29px;object-fit:contain;flex:0 0 29px}
+.fixture-team span{overflow-wrap:anywhere}
+.fixture-time{text-align:center;font-size:13px;font-weight:900;color:#dceaff}
+.fixture-status{display:block;color:#91a9c9;font-size:10px;font-weight:500;margin-top:4px}
+.fixture-empty{padding:18px 8px;color:#9fb2d0;text-align:center;font-size:13px}
+@media(max-width:520px){.fixture-match{grid-template-columns:minmax(0,1fr) 55px minmax(0,1fr);gap:3px}.fixture-team{font-size:12px;gap:5px}.fixture-team img{width:25px;height:25px;flex-basis:25px}}
+
 @media(max-width:520px) {
     nav { grid-template-columns:repeat(2,1fr); }
     .wrap { padding:9px; }
@@ -1248,7 +1350,6 @@ footer {
             FOOTBALL <span>AI</span>
         </div>
     </div>
-    <div class="global">🌐 GLOBAL⌄</div>
 </div>
 
 <div class="hero">
@@ -1266,6 +1367,7 @@ footer {
 <a href="/h2h">⚔️ Head To Head</a>
 <a href="/table">🏆 League Table</a>
 <a href="/finished">📋 Finished Matches</a>
+<a href="/fixtures">📅 Fixtures</a>
 <a href="/live">🔴 Live Scores</a>
 <a href="/history">🗂 History</a>
 <a href="/accuracy">🎯 Accuracy</a>
@@ -1296,26 +1398,48 @@ footer {
 
 {% if teams %}
 <label>🏠 Home Team</label>
-<select name="home_id">
+<div class="team-select-row">
+<img id="homeTeamLogo" src="" alt="" onerror="this.style.visibility='hidden'">
+<select name="home_id" id="homeTeamSelect">
 {% for t in teams %}
-<option value="{{t.id}}" {% if home_id|string==t.id|string %}selected{% endif %}>{{t.name}}</option>
+<option value="{{t.id}}" data-logo="{{t.logo|default('', true)}}" {% if home_id|string==t.id|string %}selected{% endif %}>{{t.name}}</option>
 {% endfor %}
 </select>
+</div>
 
 <label>✈️ Away Team</label>
-<select name="away_id">
+<div class="team-select-row">
+<img id="awayTeamLogo" src="" alt="" onerror="this.style.visibility='hidden'">
+<select name="away_id" id="awayTeamSelect">
 {% for t in teams %}
-<option value="{{t.id}}" {% if away_id|string==t.id|string %}selected{% endif %}>{{t.name}}</option>
+<option value="{{t.id}}" data-logo="{{t.logo|default('', true)}}" {% if away_id|string==t.id|string %}selected{% endif %}>{{t.name}}</option>
 {% endfor %}
 </select>
+</div>
 
+<script>
+(function(){
+ function syncClubLogo(selectId, imageId){
+  var select=document.getElementById(selectId), image=document.getElementById(imageId);
+  if(!select||!image)return;
+  function update(){var option=select.options[select.selectedIndex];var url=option?option.getAttribute('data-logo'):'';image.src=url||'';image.style.visibility=url?'visible':'hidden';}
+  select.addEventListener('change',update);update();
+ }
+ syncClubLogo('homeTeamSelect','homeTeamLogo');
+ syncClubLogo('awayTeamSelect','awayTeamLogo');
+})();
+</script>
 <button name="action" value="predict">ANALYZE MATCH ⚡</button>
 {% endif %}
 </form>
 
 {% if prediction %}
 <div class="result">
-<div class="match-title">{{home_name}} vs {{away_name}}</div>
+<div class="prediction-teams">
+<div class="prediction-team">{% if home_logo %}<img src="{{home_logo}}" alt="">{% endif %}<span>{{home_name}}</span></div>
+<span>vs</span>
+<div class="prediction-team">{% if away_logo %}<img src="{{away_logo}}" alt="">{% endif %}<span>{{away_name}}</span></div>
+</div>
 
 <div class="big">
 {{'%.2f'|format(prediction.home_xg)}} - {{'%.2f'|format(prediction.away_xg)}}
@@ -1344,6 +1468,33 @@ footer {
 </div>
 {% endfor %}
 
+<h3>🧮 Handicap</h3>
+{% for label,values in prediction.handicap.items() %}
+<div class="row"><span>{{label}} — win</span><b>{{'%.1f'|format(values.win*100)}}%</b></div>
+{% if values.push > 0 %}<div class="row"><span>{{label}} — push/refund</span><b>{{'%.1f'|format(values.push*100)}}%</b></div>{% endif %}
+{% endfor %}
+
+<h3>🔀 Double Chance</h3>
+{% for label,value in prediction.double_chance.items() %}
+<div class="row"><span>{{label}}</span><b>{{'%.1f'|format(value*100)}}%</b></div>
+{% endfor %}
+
+<h3>🔀 Double Chance + Both Teams To Score</h3>
+{% for label,value in prediction.double_chance_btts.items() %}
+<div class="row"><span>{{label}}</span><b>{{'%.1f'|format(value*100)}}%</b></div>
+{% endfor %}
+
+<h3>🚩 Corners · 🟨 Cards · 🎯 Total Shots</h3>
+{% for market_key,market in prediction.extra_markets.items() %}
+<div class="notice">
+<b>{{market.label}}</b> — estimated mean: {{market.mean}}
+{% for line,value in market.lines.items() %}
+<div class="row"><span>{{line}}</span><b>{{'%.1f'|format(value*100)}}%</b></div>
+{% endfor %}
+<div class="small">{{market.basis}}. Not verified team-specific statistics.</div>
+</div>
+{% endfor %}
+
 <h3>🎯 Most Likely Scores</h3>
 {% for h,a,p in prediction.scores %}
 <div class="row">
@@ -1352,11 +1503,30 @@ footer {
 </div>
 {% endfor %}
 
+<h3>📈 Recent Team Analysis (last 10 completed matches)</h3>
 <div class="notice">
-Form sample: {{prediction.home_played}} home-team matches,
-{{prediction.away_played}} away-team matches.
-<br>
-Data Sources: {{prediction.data_sources|join(', ')}}
+<b>{{home_name}}</b>:
+{% if prediction.home_analysis %}
+Form {{prediction.home_analysis.form}} · {{prediction.home_analysis.points_per_game}} points/game ·
+GF {{prediction.home_analysis.avg_gf}} · GA {{prediction.home_analysis.avg_ga}} ·
+BTTS {{prediction.home_analysis.btts_rate}}% · Over 2.5 {{prediction.home_analysis.over25_rate}}% ·
+Clean sheets {{prediction.home_analysis.clean_sheets}}
+{% else %}
+Recent match analysis unavailable; season averages are used where available.
+{% endif %}
+<br><br>
+<b>{{away_name}}</b>:
+{% if prediction.away_analysis %}
+Form {{prediction.away_analysis.form}} · {{prediction.away_analysis.points_per_game}} points/game ·
+GF {{prediction.away_analysis.avg_gf}} · GA {{prediction.away_analysis.avg_ga}} ·
+BTTS {{prediction.away_analysis.btts_rate}}% · Over 2.5 {{prediction.away_analysis.over25_rate}}% ·
+Clean sheets {{prediction.away_analysis.clean_sheets}}
+{% else %}
+Recent match analysis unavailable; season averages are used where available.
+{% endif %}
+<br><br>
+Form sample: {{prediction.home_played}} home-team matches, {{prediction.away_played}} away-team matches.
+<br>Data Sources: {{prediction.data_sources|join(', ')}}
 </div>
 </div>
 {% endif %}
@@ -1484,12 +1654,37 @@ Data Sources: {{prediction.data_sources|join(', ')}}
 </thead>
 <tbody>
 {% for row in rows %}
-<tr>{% for cell in row %}<td>{{cell}}</td>{% endfor %}</tr>
+<tr>
+{% for cell in row %}
+{% if page == "table" and loop.index0 == 1 %}
+<td><div class="table-team">{% if row|length > 10 and row[10] %}<img src="{{row[10]}}" alt="" loading="lazy" onerror="this.style.display='none'">{% endif %}<span>{{cell}}</span></div></td>
+{% elif not (page == "table" and loop.index0 > 9) %}
+<td>{{cell}}</td>
+{% endif %}
+{% endfor %}
+</tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
 {% endif %}
+</div>
+
+{% elif page == "fixtures" %}
+
+<div class="card">
+<h2>📅 Upcoming Matches</h2>
+
+<div class="fixture-controls">
+<button type="button" class="fixture-filter" data-range="today" onclick="setFixtureRange('today',this)">Today</button>
+<button type="button" class="fixture-filter" data-range="tomorrow" onclick="setFixtureRange('tomorrow',this)">Tomorrow</button>
+<button type="button" class="fixture-filter active" data-range="7" onclick="setFixtureRange('7',this)">Next 7 Days</button>
+</div>
+<label for="fixtureLeague">Competition</label>
+<select id="fixtureLeague" onchange="renderFixtures()"><option value="all">All Competitions</option></select>
+<div id="fixtureStatus" class="loading">Loading upcoming matches...</div>
+<div id="fixtureList"></div>
+<button type="button" onclick="loadFixtures(true)">🔄 REFRESH FIXTURES</button>
 </div>
 
 {% elif page == "live" %}
@@ -1570,6 +1765,72 @@ POWERED BY AI • FOR FOOTBALL FANS
 </div>
 
 <script>
+let fixtureData=[];
+let fixtureRange='7';
+function setFixtureRange(range,button){
+    fixtureRange=range;
+    document.querySelectorAll('.fixture-filter').forEach(x=>x.classList.remove('active'));
+    if(button) button.classList.add('active');
+    renderFixtures();
+}
+function fixtureDateKey(value){
+    const d=new Date(value);
+    return isNaN(d.getTime())?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function fixtureDayLabel(value){
+    const d=new Date(value);
+    return d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
+}
+function fixtureClock(value){
+    const d=new Date(value);
+    return isNaN(d.getTime())?'TBD':d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
+}
+function safeFixtureText(v){return String(v||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function renderFixtures(){
+    const target=document.getElementById('fixtureList');
+    if(!target)return;
+    const select=document.getElementById('fixtureLeague');
+    const league=select?select.value:'all';
+    const now=new Date(); now.setHours(0,0,0,0);
+    const end=new Date(now); end.setDate(end.getDate()+(fixtureRange==='today'?0:fixtureRange==='tomorrow'?1:6));
+    const chosen=fixtureData.filter(m=>{
+        const d=new Date(m.date); if(isNaN(d.getTime()))return false;
+        const day=new Date(d);day.setHours(0,0,0,0);
+        return day>=now&&day<=end&&(league==='all'||m.league===league);
+    }).sort((a,b)=>new Date(a.date)-new Date(b.date));
+    if(!chosen.length){target.innerHTML='<div class="fixture-empty">No upcoming matches found for this period. Try Next 7 Days or refresh.</div>';return;}
+    let html='',lastDay='',lastLeague='';
+    chosen.forEach(m=>{
+        const day=fixtureDateKey(m.date);
+        if(day!==lastDay){html+='<div class="fixture-day">'+safeFixtureText(fixtureDayLabel(m.date))+'</div>';lastDay=day;lastLeague='';}
+        if(m.league!==lastLeague){html+='<div class="fixture-league">🏆 '+safeFixtureText(m.league)+'</div>';lastLeague=m.league;}
+        const homeLogo=m.home_logo||'';const awayLogo=m.away_logo||'';
+        const homeImg=homeLogo?'<img src="'+safeFixtureText(homeLogo)+'" alt="">':'<span>⚽</span>';
+        const awayImg=awayLogo?'<img src="'+safeFixtureText(awayLogo)+'" alt="">':'<span>⚽</span>';
+        html+='<div class="fixture-match"><div class="fixture-team">'+homeImg+'<span>'+safeFixtureText(m.home)+'</span></div><div class="fixture-time">'+safeFixtureText(fixtureClock(m.date))+'<small class="fixture-status">'+safeFixtureText(m.status||'Scheduled')+'</small></div><div class="fixture-team away"><span>'+safeFixtureText(m.away)+'</span>'+awayImg+'</div></div>';
+    });
+    target.innerHTML=html;
+}
+async function loadFixtures(force){
+    const status=document.getElementById('fixtureStatus');if(!status)return;
+    status.textContent='Loading upcoming matches...';
+    try{
+        const response=await fetch('/api/fixtures'+(force?'?refresh=1':''));
+        const data=await response.json();
+        if(!response.ok)throw new Error(data.error||'Fixture service unavailable');
+        fixtureData=data.matches||[];
+        const select=document.getElementById('fixtureLeague');
+        if(select){
+            const current=select.value||'all';
+            const leagues=[...new Set(fixtureData.map(m=>m.league).filter(Boolean))].sort();
+            select.innerHTML='<option value="all">All Competitions</option>'+leagues.map(x=>'<option value="'+safeFixtureText(x)+'">'+safeFixtureText(x)+'</option>').join('');
+            select.value=leagues.includes(current)?current:'all';
+        }
+        status.textContent=fixtureData.length ? (fixtureData.length+' matches found') : 'No fixtures available for this period. Try refreshing later.';
+        renderFixtures();
+    }catch(e){status.textContent='Unable to load fixtures right now. Please refresh.';document.getElementById('fixtureList').innerHTML='<div class="fixture-empty">'+safeFixtureText(e.message)+'</div>';}
+}
+
 async function loadTeamDropdowns(){
 
     const competition=document.getElementById("competition");
@@ -1799,6 +2060,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     setInterval(analyticsHeartbeat,20000);
 
 });
+if(document.getElementById('fixtureList')){loadFixtures(false);setInterval(()=>loadFixtures(false),300000);}
 </script>
 </body>
 </html>
@@ -1968,7 +2230,7 @@ def api_get(endpoint, params=None, retries=3):
                 time.sleep(2 ** attempt)
                 continue
 
-            return None, "API returned HTTP " + str(response.status_code)
+            return None, "API returned HTTP " + str(response.status_code) + ": " + str(response.text)[:500]
 
         except (requests.Timeout, requests.ConnectionError):
 
@@ -1989,49 +2251,65 @@ def teams_for(comp):
     if comp not in COMPETITIONS:
         return [], "Invalid competition."
 
-    data, err = api_get(
-        "/competitions/" + comp + "/teams"
-    )
+    # Competitions served by ESPN receive local IDs in the UI. Their real
+    # ESPN team IDs are resolved separately when match history is requested.
+    data, err = (None, None)
+    if comp in FOOTBALL_DATA_COMPETITIONS:
+        data, err = api_get(
+            "/competitions/" + comp + "/teams"
+        )
 
-    if not data:
+    if data:
+        teams = data.get("teams", [])
+        for team in teams:
+            team["logo"] = team.get("crest") or team.get("logo") or ""
+        teams.sort(key=lambda x: x.get("name", ""))
+        return teams, None
 
-        # League-specific public data fallback when Football-Data access is unavailable.
-        if comp in ("ELC", "SAU1", "SCO1", "PPL", "TUR1", "EFL1", "EFL2", "ARG1", "BRA1", "NOR1", "SWE1", "KOR1", "JPN1", "ESP2", "AUS1", "FAC", "EFL_CUP", "EL", "MEX1", "CDR", "COPPA", "CDF", "MLS"):
-            league = OPENFOOTBALL_COMPETITIONS[comp]
+    if comp in OPENFOOTBALL_COMPETITIONS:
+        league = OPENFOOTBALL_COMPETITIONS[comp]
+
+        # Fetch ESPN's team directory directly, not via a season-wide
+        # scoreboard range (ESPN returns HTTP 400 for those long ranges).
+        names = []
+        if league in ESPN_ADAPTED_LEAGUES:
+            espn_teams = get_espn_team_directory(league)
+            names = [item["name"] for item in espn_teams if item.get("name")]
+
+        # Static OpenFootball competitions can derive their team list from
+        # the fixture file if Football-Data is unavailable.
+        if not names and league not in ESPN_ADAPTED_LEAGUES:
             matches = get_openfootball_matches(league, "2026-27")
-            names = set()
+            name_set = set()
             for match in matches:
                 if match.get("team1"):
-                    names.add(match["team1"])
+                    name_set.add(match["team1"])
                 if match.get("team2"):
-                    names.add(match["team2"])
+                    name_set.add(match["team2"])
+            names = sorted(name_set)
 
-            if not names and comp in ("SAU1", "SCO1", "PPL", "TUR1", "EFL1", "EFL2", "ARG1", "BRA1", "NOR1", "SWE1", "KOR1", "JPN1", "ESP2", "AUS1", "FAC", "EFL_CUP", "EL", "MEX1", "CDR", "COPPA", "CDF", "MLS"):
-                try:
-                    url = "https://site.api.espn.com/apis/site/v2/sports/soccer/" + league + "/teams"
-                    response = session.get(url, params={"limit": 100}, timeout=15)
-                    response.raise_for_status()
-                    payload = response.json()
-                    for sport in payload.get("sports", []):
-                        for league_data in sport.get("leagues", []):
-                            for item in league_data.get("teams", []):
-                                team = item.get("team", item)
-                                name = team.get("displayName") or team.get("name")
-                                if name:
-                                    names.add(name)
-                except Exception as e:
-                    print("ESPN team directory error:", comp, e)
+        if names:
+            base_id = {
+                "PL": 800000, "BL1": 810000, "PD": 820000,
+                "SA": 830000, "FL1": 840000, "ELC": 900000,
+                "SAU1": 910000, "SCO1": 920000, "PPL": 930000,
+                "TUR1": 940000, "EFL1": 950000, "EFL2": 960000,
+                "ARG1": 970000, "BRA1": 980000, "NOR1": 990000,
+                "SWE1": 1000000, "KOR1": 1010000, "JPN1": 1020000,
+                "ESP2": 1030000, "AUS1": 1040000, "FAC": 1050000,
+                "EFL_CUP": 1060000, "EL": 1070000, "MEX1": 1080000,
+                "CDR": 1090000, "COPPA": 1100000, "CDF": 1110000,
+                "MLS": 1120000
+            }.get(comp, 1130000)
+            names = sorted(set(names), key=str.casefold)
+            logo_by_name = get_competition_logo_map(comp)
+            return [
+                {"id": base_id + i, "name": name,
+                 "logo": logo_by_name.get(normalize_team_name(name), "")}
+                for i, name in enumerate(names)
+            ], None
 
-            if names:
-                base_id = {"ELC": 900000, "SAU1": 910000, "SCO1": 920000, "PPL": 930000, "TUR1": 940000, "EFL1": 950000, "EFL2": 960000, "ARG1": 970000, "BRA1": 980000, "NOR1": 990000, "SWE1": 1000000, "KOR1": 1010000, "JPN1": 1020000, "ESP2": 1030000, "AUS1": 1040000, "FAC": 1050000, "EFL_CUP": 1060000, "EL": 1070000, "MEX1": 1080000, "CDR": 1090000, "COPPA": 1100000, "CDF": 1110000, "MLS": 1120000}[comp]
-                return [{"id": base_id + i, "name": name} for i, name in enumerate(sorted(names))], None
-
-        return [], err
-
-    teams = data.get("teams", [])
-    teams.sort(key=lambda x: x.get("name", ""))
-
-    return teams, None
+    return [], err or "Team directory is temporarily unavailable."
 
 
 @app.route("/api/teams")
@@ -2051,7 +2329,8 @@ def api_teams():
         "teams": [
             {
                 "id": t.get("id"),
-                "name": t.get("name")
+                "name": t.get("name"),
+                "logo": t.get("logo") or t.get("crest") or ""
             }
             for t in teams
             if t.get("id") and t.get("name")
@@ -2064,6 +2343,9 @@ def api_teams():
 # ============================================================
 
 def finished_for_team(team_id):
+
+    if is_local_team_id(team_id):
+        return None, "Local team ID: use league-specific match history."
 
     data, err = api_get(
         "/teams/" + str(team_id) + "/matches",
@@ -2101,7 +2383,53 @@ def finished_for_team(team_id):
     return output, None
 
 
-def form_stats(team_id, limit=10, venue=None):
+def form_stats(team_id, limit=10, venue=None, team_name=None, competition=None):
+
+    if is_local_team_id(team_id):
+        league = OPENFOOTBALL_COMPETITIONS.get(competition)
+        if not team_name or not league:
+            return None, "Local team history requires its team name and competition."
+
+        local_matches = openfootball_team_history(
+            team_name, league, "2026-27"
+        )
+        target = normalize_team_name(team_name)
+        if venue:
+            local_matches = [
+                m for m in local_matches
+                if (
+                    (normalize_team_name(m["home"]) == target)
+                    == (venue == "home")
+                )
+            ]
+        local_matches = local_matches[-limit:]
+
+        wins = draws = losses = goals_for = goals_against = 0
+        for match in local_matches:
+            home_goals, away_goals = match["score"]
+            if normalize_team_name(match["home"]) == target:
+                scored, conceded = home_goals, away_goals
+            else:
+                scored, conceded = away_goals, home_goals
+            goals_for += scored
+            goals_against += conceded
+            if scored > conceded:
+                wins += 1
+            elif scored == conceded:
+                draws += 1
+            else:
+                losses += 1
+
+        played = len(local_matches)
+        if not played:
+            return None, "No completed matches found for " + team_name + "."
+
+        return {
+            "played": played, "wins": wins, "draws": draws,
+            "losses": losses, "gf": goals_for, "ga": goals_against,
+            "avg_gf": goals_for / played,
+            "avg_ga": goals_against / played
+        }, None
 
     matches, err = finished_for_team(team_id)
 
@@ -2182,6 +2510,375 @@ def normalize_team_name(name):
     return name
 
 
+
+# ============================================================
+# ESPN TEAM DIRECTORY, TEAM SCHEDULES AND STANDINGS
+# ============================================================
+
+ESPN_ADAPTED_LEAGUES = {
+    "ksa.1", "sco.1", "por.1", "tur.1", "eng.3", "eng.4",
+    "arg.1", "bra.1", "nor.1", "swe.1", "kor.1", "jpn.1",
+    "esp.2", "aus.1", "eng.fa", "eng.league_cup", "uefa.europa",
+    "mex.1", "esp.copa_del_rey", "ita.coppa_italia",
+    "fra.coupe_de_france", "usa.1"
+}
+# ESPN team directories used only as a logo fallback when the primary
+# Football-Data.org response or OpenFootball fixture feed has no crest.
+ESPN_LOGO_LEAGUES = {
+    "PL": "eng.1", "BL1": "ger.1", "PD": "esp.1",
+    "SA": "ita.1", "FL1": "fra.1", "CL": "uefa.champions",
+    "DED": "ned.1"
+}
+
+ESPN_API_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer/"
+ESPN_TEAM_DIRECTORY_CACHE = {}
+ESPN_TEAM_SCHEDULE_CACHE = {}
+ESPN_TEAM_CACHE_SECONDS = 1800
+
+# Independent no-key community data source; coverage is league-dependent.
+OPENLIGADB_BASE = "https://api.openligadb.de"
+OPENLIGADB_COMPETITIONS = {"PL": "pl", "BL1": "bl1", "CL": "cl", "EL": "el", "DED": "ded"}
+OPENLIGADB_CACHE = {}
+OPENLIGADB_CACHE_SECONDS = 1800
+
+# FotMob public web-data endpoints (unofficial; no API token).
+# These endpoints can change or rate-limit requests, so every call is optional
+# and the app always falls back to its other providers.
+FOTMOB_BASE = "https://www.fotmob.com/api/data"
+FOTMOB_SEARCH_CACHE = {}
+FOTMOB_TEAM_CACHE = {}
+FOTMOB_CACHE_SECONDS = 1800
+
+
+def get_espn_team_directory(league):
+    """Return ESPN's real team IDs and names for one league."""
+    now = time.time()
+    cached = ESPN_TEAM_DIRECTORY_CACHE.get(league)
+    if cached and now - cached["time"] < ESPN_TEAM_CACHE_SECONDS:
+        return cached["teams"]
+
+    url = ESPN_API_BASE + league + "/teams"
+    try:
+        response = session.get(url, params={"limit": 100}, timeout=18)
+        response.raise_for_status()
+        payload = response.json()
+        found = {}
+
+        def add_team(item):
+            if not isinstance(item, dict):
+                return
+            team = item.get("team") if isinstance(item.get("team"), dict) else item
+            team_id = team.get("id")
+            name = (team.get("displayName") or team.get("name")
+                    or team.get("shortDisplayName"))
+            if team_id is not None and name:
+                logos = team.get("logos") or []
+                logo = team.get("logo") or ""
+                if not logo and logos and isinstance(logos[0], dict):
+                    logo = logos[0].get("href") or logos[0].get("url") or ""
+                found[str(team_id)] = {
+                    "id": str(team_id),
+                    "name": str(name).strip(),
+                    "logo": str(logo or "")
+                }
+
+        def walk_team_collections(node):
+            if isinstance(node, dict):
+                if isinstance(node.get("team"), dict):
+                    add_team(node)
+                elif node.get("id") is not None and (
+                    node.get("displayName") or node.get("name") or node.get("shortDisplayName")
+                ):
+                    add_team(node)
+                for value in node.values():
+                    if isinstance(value, (dict, list)):
+                        walk_team_collections(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk_team_collections(value)
+
+        walk_team_collections(payload)
+
+        teams = sorted(found.values(), key=lambda x: x["name"].casefold())
+        ESPN_TEAM_DIRECTORY_CACHE[league] = {
+            "time": now,
+            "teams": teams
+        }
+        return teams
+
+    except Exception as e:
+        print("ESPN team directory error:", league, e)
+        return []
+
+
+def get_competition_logo_map(comp):
+    league = ESPN_LOGO_LEAGUES.get(comp) or OPENFOOTBALL_COMPETITIONS.get(comp)
+    if not league:
+        return {}
+    return {
+        normalize_team_name(team.get("name")): team.get("logo", "")
+        for team in get_espn_team_directory(league)
+        if team.get("name") and team.get("logo")
+    }
+
+
+def espn_find_team(league, team_name):
+    target = normalize_team_name(team_name)
+    teams = get_espn_team_directory(league)
+    for team in teams:
+        if normalize_team_name(team["name"]) == target:
+            return team
+
+    # A cautious fallback for small ESPN naming variants.
+    if target:
+        for team in teams:
+            candidate = normalize_team_name(team["name"])
+            if candidate and (candidate in target or target in candidate):
+                return team
+    return None
+
+
+def parse_espn_finished_events(payload):
+    """Extract completed soccer events from ESPN scoreboard or team-schedule JSON."""
+    output = []
+    seen = set()
+
+    def collect_events(node):
+        if isinstance(node, dict):
+            # Event objects can be inside events, items, content, or nested league wrappers.
+            if isinstance(node.get("competitions"), list):
+                yield node
+            for key, value in node.items():
+                if isinstance(value, (dict, list)):
+                    yield from collect_events(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from collect_events(value)
+
+    for event in collect_events(payload):
+        competitions = event.get("competitions") or []
+        if not competitions:
+            continue
+
+        competition = competitions[0]
+        competitors = competition.get("competitors") or []
+        home = next((x for x in competitors if x.get("homeAway") == "home"), {})
+        away = next((x for x in competitors if x.get("homeAway") == "away"), {})
+        home_team = home.get("team") or {}
+        away_team = away.get("team") or {}
+        home_name = home_team.get("displayName") or home_team.get("name") or home_team.get("shortDisplayName")
+        away_name = away_team.get("displayName") or away_team.get("name") or away_team.get("shortDisplayName")
+        if not home_name or not away_name:
+            continue
+
+        status_container = competition.get("status") or event.get("status") or {}
+        status = status_container.get("type") or status_container
+        completed = bool(status.get("completed")) or status.get("state") == "post"
+        if not completed:
+            continue
+
+        try:
+            home_goals = int(home.get("score"))
+            away_goals = int(away.get("score"))
+        except (TypeError, ValueError):
+            continue
+
+        event_id = str(event.get("id") or "")
+        key = event_id or (
+            str(event.get("date") or "") + "|" +
+            normalize_team_name(home_name) + "|" +
+            normalize_team_name(away_name)
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+
+        output.append({
+            "date": event.get("date") or "",
+            "team1": home_name,
+            "team2": away_name,
+            "score": {"ft": [home_goals, away_goals]},
+            "event_id": event_id
+        })
+
+    return output
+
+
+def get_espn_team_history(team_name, league, season="2026-27"):
+    """Fetch a team's completed matches from ESPN using its real ESPN ID."""
+    cache_key = league + "|" + normalize_team_name(team_name) + "|" + str(season)
+    now = time.time()
+    cached = ESPN_TEAM_SCHEDULE_CACHE.get(cache_key)
+    if cached and now - cached["time"] < ESPN_TEAM_CACHE_SECONDS:
+        return cached["matches"]
+
+    team = espn_find_team(league, team_name)
+    if not team:
+        print("ESPN team ID not found:", league, team_name)
+        return []
+
+    target = normalize_team_name(team_name)
+    schedule_url = (
+        ESPN_API_BASE + league + "/teams/" + str(team["id"]) + "/schedule"
+    )
+    matches = []
+
+    # ESPN team schedules vary by league: try default, explicit season, then regular-season type.
+    schedule_attempts = [
+        {},
+        {"season": str(season).split("-")[0]},
+        {"season": str(season).split("-")[0], "seasontype": 2},
+        {"season": str(season).split("-")[0], "seasontype": 3},
+    ]
+    for params in schedule_attempts:
+        try:
+            response = session.get(schedule_url, params=params, timeout=(8, 18))
+            response.raise_for_status()
+            parsed = parse_espn_finished_events(response.json())
+            if parsed:
+                matches = parsed
+                break
+        except Exception as e:
+            print("ESPN team schedule attempt error:", league, team_name, params, str(e)[:180])
+
+    # Last-resort fallback: default scoreboard is known to work. Do not use
+    # a whole-season YYYYMMDD-YYYYMMDD range; ESPN rejects that for this league.
+    if not matches:
+        try:
+            scoreboard_url = ESPN_API_BASE + league + "/scoreboard"
+            response = session.get(scoreboard_url, timeout=18)
+            response.raise_for_status()
+            matches = parse_espn_finished_events(response.json())
+        except Exception as e:
+            print("ESPN default scoreboard fallback error:", league, e)
+
+    def same_team(candidate):
+        candidate = normalize_team_name(candidate)
+        return bool(candidate and target and (
+            candidate == target or candidate in target or target in candidate
+        ))
+
+    matches = [
+        m for m in matches
+        if same_team(m["team1"]) or same_team(m["team2"])
+    ]
+    matches.sort(key=lambda x: x.get("date", ""))
+    ESPN_TEAM_SCHEDULE_CACHE[cache_key] = {
+        "time": now,
+        "matches": matches
+    }
+    return matches
+
+
+def get_espn_league_matches(league, season="2026-27"):
+    """Build a league results set from cached per-team ESPN schedules."""
+    combined = {}
+    for team in get_espn_team_directory(league):
+        for match in get_espn_team_history(team["name"], league, season):
+            key = (
+                match.get("event_id")
+                or (match.get("date", "") + "|" + match["team1"] + "|" + match["team2"])
+            )
+            combined[key] = match
+    matches = list(combined.values())
+    matches.sort(key=lambda x: x.get("date", ""))
+    return matches
+
+
+def get_espn_standings_rows(league):
+    """Try ESPN's standings endpoint and normalize it to the app's table rows."""
+    url = "https://site.api.espn.com/apis/v2/sports/soccer/" + league + "/standings"
+    try:
+        response = session.get(url, timeout=18)
+        response.raise_for_status()
+        payload = response.json()
+    except Exception as e:
+        print("ESPN standings endpoint error:", league, e)
+        return []
+
+    entries = []
+
+    def find_entries(node):
+        if isinstance(node, dict):
+            standings = node.get("standings")
+            if isinstance(standings, dict) and isinstance(standings.get("entries"), list):
+                entries.extend(standings["entries"])
+            if isinstance(node.get("entries"), list):
+                entries.extend(node["entries"])
+            for value in node.values():
+                if isinstance(value, (dict, list)):
+                    find_entries(value)
+        elif isinstance(node, list):
+            for value in node:
+                find_entries(value)
+
+    find_entries(payload)
+
+    # Remove repeated entry objects while preserving order.
+    unique_entries = []
+    seen = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        team = entry.get("team") or {}
+        team_id = str(team.get("id") or team.get("displayName") or team.get("name") or "")
+        if not team_id or team_id in seen:
+            continue
+        seen.add(team_id)
+        unique_entries.append(entry)
+
+    def stat_number(stats, names):
+        for stat in stats:
+            if str(stat.get("name", "")).lower() in names:
+                value = stat.get("value")
+                if value is None:
+                    value = stat.get("displayValue")
+                try:
+                    return int(float(value))
+                except (TypeError, ValueError):
+                    return 0
+        return 0
+
+    rows = []
+    for entry in unique_entries:
+        team = entry.get("team") or {}
+        name = team.get("displayName") or team.get("name")
+        if not name:
+            continue
+        stats = entry.get("stats") or []
+        if isinstance(stats, dict):
+            stats = stats.get("stats") or []
+        if not isinstance(stats, list):
+            stats = []
+
+        played = stat_number(stats, {"gamesplayed", "played", "matchesplayed"})
+        wins = stat_number(stats, {"wins", "win"})
+        draws = stat_number(stats, {"ties", "draws", "draw"})
+        losses = stat_number(stats, {"losses", "loss"})
+        goals_for = stat_number(stats, {"pointsfor", "goalsfor", "for"})
+        goals_against = stat_number(stats, {"pointsagainst", "goalsagainst", "against"})
+        points = stat_number(stats, {"points", "totalpoints"})
+        gd = stat_number(stats, {"pointdifferential", "goaldifference", "differential"})
+        if not gd:
+            gd = goals_for - goals_against
+
+        logos = team.get("logos") or []
+        logo = team.get("logo") or ""
+        if not logo and logos and isinstance(logos[0], dict):
+            logo = logos[0].get("href") or logos[0].get("url") or ""
+        rows.append([0, name, played, wins, draws, losses,
+                     goals_for, goals_against, gd, points, logo])
+
+    if not rows:
+        return []
+
+    rows.sort(key=lambda row: (row[9], row[8], row[6]), reverse=True)
+    for position, row in enumerate(rows, 1):
+        row[0] = position
+    return rows
+
+
+
 def get_openfootball_matches(league, season="2026-27"):
 
     key = season + "_" + league
@@ -2195,65 +2892,15 @@ def get_openfootball_matches(league, season="2026-27"):
     ):
         return cached["matches"]
 
-    # ESPN public scoreboard adapter for Saudi Pro League and Scottish Premiership.
-    if league in ("ksa.1", "sco.1", "por.1", "tur.1", "eng.3", "eng.4", "arg.1", "bra.1", "nor.1", "swe.1", "kor.1", "jpn.1", "esp.2", "aus.1", "eng.fa", "eng.league_cup", "uefa.europa", "mex.1", "esp.copa_del_rey", "ita.coppa_italia", "fra.coupe_de_france", "usa.1"):
-        try:
-            start_year = int((season or "2026-27").split("-")[0])
-            if league in ("arg.1", "bra.1", "nor.1", "swe.1", "kor.1", "jpn.1", "mex.1", "usa.1"):
-                date_range = str(start_year) + "0101-" + str(start_year) + "1231"
-            else:
-                date_range = str(start_year) + "0801-" + str(start_year + 1) + "0630"
-            url = "https://site.api.espn.com/apis/site/v2/sports/soccer/" + league + "/scoreboard"
-            if league in ("uefa.europa", "fra.coupe_de_france"):
-                # ESPN cup scoreboards are fetched by calendar year, then filtered to the season.
-                events = []
-                for calendar_year in (start_year, start_year + 1):
-                    response = session.get(url, params={"dates": str(calendar_year), "limit": 500}, timeout=20)
-                    response.raise_for_status()
-                    events.extend(response.json().get("events", []))
-                season_start = str(start_year) + "-08-01"
-                season_end = str(start_year + 1) + "-06-30"
-                events = [event for event in events if season_start <= (event.get("date") or "")[:10] <= season_end]
-            elif league == "usa.1":
-                # MLS follows a calendar-year season; ESPN accepts a year value.
-                response = session.get(url, params={"dates": str(start_year), "limit": 500}, timeout=20)
-                response.raise_for_status()
-                events = response.json().get("events", [])
-            else:
-                response = session.get(url, params={"dates": date_range, "limit": 500}, timeout=20)
-                response.raise_for_status()
-                events = response.json().get("events", [])
-            converted = []
-            seen_events = set()
-            for event in events:
-                event_id = event.get("id") or event.get("date", "") + str(event.get("name", ""))
-                if event_id in seen_events:
-                    continue
-                seen_events.add(event_id)
-                competitions = event.get("competitions") or []
-                if not competitions:
-                    continue
-                competitors = competitions[0].get("competitors") or []
-                home = next((x for x in competitors if x.get("homeAway") == "home"), {})
-                away = next((x for x in competitors if x.get("homeAway") == "away"), {})
-                home_team = home.get("team") or {}
-                away_team = away.get("team") or {}
-                home_name = home_team.get("displayName") or home_team.get("name")
-                away_name = away_team.get("displayName") or away_team.get("name")
-                if not home_name or not away_name:
-                    continue
-                is_completed = bool((competitions[0].get("status") or {}).get("type", {}).get("completed"))
-                try:
-                    score = [int(home.get("score")), int(away.get("score"))] if is_completed else []
-                except (TypeError, ValueError):
-                    score = []
-                converted.append({"date": event.get("date"), "team1": home_name,
-                                  "team2": away_name, "score": {"ft": score}})
-            OPENFOOTBALL_CACHE[key] = {"time": now, "matches": converted}
-            return converted
-        except Exception as e:
-            print("ESPN league feed error:", league, e)
-            return []
+    # ESPN-backed leagues use each team's schedule endpoint. The broad
+    # YYYYMMDD-YYYYMMDD scoreboard query is rejected by ESPN for many leagues.
+    if league in ESPN_ADAPTED_LEAGUES:
+        matches = get_espn_league_matches(league, season)
+        OPENFOOTBALL_CACHE[key] = {
+            "time": now,
+            "matches": matches
+        }
+        return matches
 
     url = (
         OPENFOOTBALL_BASE
@@ -2287,61 +2934,437 @@ def get_openfootball_matches(league, season="2026-27"):
         return []
 
 
-def openfootball_team_history(
-    team_name,
-    league="en.1",
-    season="2026-27"
-):
+OPENLIGADB_LEAGUE_DIRECTORY = {"time": 0, "items": []}
 
-    matches = get_openfootball_matches(league, season)
 
-    results = []
-    target = normalize_team_name(team_name)
-
-    if not target:
-        return results
-
-    for match in matches:
-
-        home = match.get("team1", "")
-        away = match.get("team2", "")
-
-        home_normal = normalize_team_name(home)
-        away_normal = normalize_team_name(away)
-
-        if target not in (home_normal, away_normal):
-            continue
-
-        score_data = match.get("score", {})
-
-        if isinstance(score_data, dict):
-            score = score_data.get("ft", [])
-        else:
-            score = score_data
-
-        if not isinstance(score, list) or len(score) != 2:
-            continue
-
+def _openligadb_resolve_league_code(competition, season_year):
+    """Resolve a no-key OpenLigaDB competition shortcut from its public directory."""
+    known = OPENLIGADB_COMPETITIONS.get(competition)
+    if known:
+        return known
+    now = time.time()
+    directory = OPENLIGADB_LEAGUE_DIRECTORY
+    if not directory["items"] or now - directory["time"] > 86400:
         try:
-            home_goals = int(score[0])
-            away_goals = int(score[1])
-        except (ValueError, TypeError):
+            response = session.get(
+                OPENLIGADB_BASE + "/getavailableleagues",
+                timeout=(7, 14)
+            )
+            response.raise_for_status()
+            data = response.json()
+            directory["items"] = data if isinstance(data, list) else []
+            directory["time"] = now
+        except Exception as exc:
+            print("OpenLigaDB league directory unavailable:", str(exc)[:140])
+            return None
+
+    aliases = {
+        "PD": ("la liga", "primera division"),
+        "SA": ("serie a",),
+        "FL1": ("ligue 1",),
+        "PPL": ("primeira liga", "liga portugal"),
+        "SCO1": ("premiership", "scottish premiership"),
+        "TUR1": ("super lig", "süper lig"),
+        "EFL1": ("league one",),
+        "EFL2": ("league two",),
+        "BRA1": ("serie a", "brasileirao"),
+        "NOR1": ("eliteserien",),
+        "SWE1": ("allsvenskan",),
+        "JPN1": ("j1 league",),
+        "MLS": ("major league soccer", "mls"),
+        "MEX1": ("liga mx",)
+    }
+    wanted = aliases.get(competition, ())
+    for item in directory["items"]:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("leagueName") or item.get("name") or "").casefold()
+        shortcut = item.get("leagueShortcut") or item.get("shortcut")
+        year = item.get("leagueSeason") or item.get("season")
+        try:
+            year_ok = not year or int(str(year)[:4]) in (
+                int(season_year), int(season_year) + 1
+            )
+        except (TypeError, ValueError):
+            year_ok = True
+        if shortcut and year_ok and any(alias in name for alias in wanted):
+            return str(shortcut)
+    return None
+
+
+def get_openligadb_matches(competition, season="2026-27"):
+    """Fetch normalized completed matches from the independent OpenLigaDB API."""
+    try:
+        season_year = int(str(season).split("-")[0])
+    except (TypeError, ValueError):
+        season_year = datetime.now().year
+    league_code = _openligadb_resolve_league_code(competition, season_year)
+    if not league_code:
+        return []
+    try:
+        start_year = int(str(season).split("-")[0])
+    except (TypeError, ValueError):
+        start_year = datetime.now().year
+    cache_key = league_code + "|" + str(start_year)
+    now = time.time()
+    cached = OPENLIGADB_CACHE.get(cache_key)
+    if cached and now - cached["time"] < OPENLIGADB_CACHE_SECONDS:
+        return cached["matches"]
+    url = OPENLIGADB_BASE + "/getmatchdata/" + league_code + "/" + str(start_year)
+    try:
+        response = session.get(url, timeout=(7, 15))
+        if response.status_code == 404:
+            return []
+        response.raise_for_status()
+        payload = response.json()
+        normalized = []
+        for item in payload if isinstance(payload, list) else []:
+            t1 = item.get("team1") or {}
+            t2 = item.get("team2") or {}
+            home = t1.get("teamName") or t1.get("name")
+            away = t2.get("teamName") or t2.get("name")
+            results = item.get("matchResults") or []
+            final = next((r for r in results if r.get("resultTypeID") == 2), None)
+            if final is None and results:
+                final = sorted(results, key=lambda r: (r.get("resultOrderID") or 0, r.get("resultTypeID") or 0), reverse=True)[0]
+            if not home or not away or not final:
+                continue
+            try:
+                hg, ag = int(final.get("pointsTeam1")), int(final.get("pointsTeam2"))
+            except (TypeError, ValueError):
+                continue
+            normalized.append({"date": item.get("matchDateTimeUTC") or item.get("matchDateTime") or "", "team1": home, "team2": away, "score": {"ft": [hg, ag]}, "source": "OpenLigaDB"})
+        normalized.sort(key=lambda m: m.get("date") or "")
+        OPENLIGADB_CACHE[cache_key] = {"time": now, "matches": normalized}
+        return normalized
+    except (requests.RequestException, ValueError, TypeError) as exc:
+        print("OpenLigaDB fallback unavailable:", competition, str(exc)[:160])
+        return []
+
+
+
+def _walk_json_dicts(node):
+    """Yield nested dictionaries without assuming a provider's JSON layout."""
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            if isinstance(value, (dict, list)):
+                yield from _walk_json_dicts(value)
+    elif isinstance(node, list):
+        for value in node:
+            if isinstance(value, (dict, list)):
+                yield from _walk_json_dicts(value)
+
+
+def _fotmob_find_team_id(team_name):
+    """Resolve a FotMob team ID through its public search suggestions."""
+    target = normalize_team_name(team_name)
+    if not target:
+        return None
+
+    cached = FOTMOB_SEARCH_CACHE.get(target)
+    now = time.time()
+    if cached and now - cached["time"] < FOTMOB_CACHE_SECONDS:
+        return cached.get("team_id")
+
+    try:
+        response = session.get(
+            FOTMOB_BASE + "/search/suggest",
+            params={"term": team_name, "lang": "en"},
+            headers={"Referer": "https://www.fotmob.com/"},
+            timeout=(7, 14)
+        )
+        response.raise_for_status()
+        payload = response.json()
+        candidates = []
+
+        for item in _walk_json_dicts(payload):
+            item_type = str(item.get("type") or item.get("entityType") or "").lower()
+            item_name = item.get("name") or item.get("title")
+            item_id = item.get("id")
+            if item_name and item_id is not None:
+                # Search suggestions may omit type in some response versions.
+                if item_type in ("team", "teams", "club") or (
+                    not item_type and normalize_team_name(item_name) == target
+                ):
+                    candidates.append((str(item_name), str(item_id), item_type))
+
+        exact = next(
+            (item for item in candidates
+             if normalize_team_name(item[0]) == target),
+            None
+        )
+        if exact is None:
+            exact = next(
+                (item for item in candidates
+                 if normalize_team_name(item[0]) in target
+                 or target in normalize_team_name(item[0])),
+                None
+            )
+
+        team_id = exact[1] if exact else None
+        FOTMOB_SEARCH_CACHE[target] = {"time": now, "team_id": team_id}
+        return team_id
+
+    except Exception as exc:
+        print("FotMob team search unavailable:", team_name, str(exc)[:160])
+        return None
+
+
+def _fotmob_extract_finished_matches(payload, team_name):
+    """Normalize completed team fixtures from FotMob's changing JSON shapes."""
+    target = normalize_team_name(team_name)
+    output = []
+    seen = set()
+
+    for item in _walk_json_dicts(payload):
+        home_obj = item.get("home") or item.get("homeTeam") or {}
+        away_obj = item.get("away") or item.get("awayTeam") or {}
+
+        home_name = (
+            home_obj.get("name") if isinstance(home_obj, dict) else home_obj
+        ) or item.get("homeName")
+        away_name = (
+            away_obj.get("name") if isinstance(away_obj, dict) else away_obj
+        ) or item.get("awayName")
+
+        if not home_name or not away_name:
+            continue
+        if target not in (
+            normalize_team_name(home_name), normalize_team_name(away_name)
+        ):
             continue
 
-        results.append({
-            "date": match.get("date"),
-            "home": home,
-            "away": away,
-            "score": [home_goals, away_goals]
+        status = item.get("status") or {}
+        if not isinstance(status, dict):
+            status = {"reason": str(status)}
+        reason = status.get("reason") or {}
+        if not isinstance(reason, dict):
+            reason = {"short": str(reason)}
+        status_text = " ".join([
+            str(status.get("finished") or ""),
+            str(status.get("reason") or ""),
+            str(reason.get("short") or ""),
+            str(reason.get("long") or ""),
+            str(item.get("statusText") or "")
+        ]).lower()
+
+        finished = (
+            status.get("finished") is True
+            or item.get("finished") is True
+            or any(word in status_text for word in (
+                "finished", "full time", "full-time", "after penalties",
+                "after extra time", "ft"
+            ))
+        )
+        if not finished:
+            continue
+
+        def get_score(team_obj, direct_keys):
+            if isinstance(team_obj, dict):
+                for key in ("score", "goals"):
+                    value = team_obj.get(key)
+                    if value is not None:
+                        try:
+                            return int(value)
+                        except (TypeError, ValueError):
+                            pass
+            for key in direct_keys:
+                value = item.get(key)
+                if value is not None:
+                    try:
+                        return int(value)
+                    except (TypeError, ValueError):
+                        pass
+            return None
+
+        home_goals = get_score(home_obj, ("homeScore", "homeGoals"))
+        away_goals = get_score(away_obj, ("awayScore", "awayGoals"))
+
+        if home_goals is None or away_goals is None:
+            score_text = (
+                item.get("scoreStr")
+                or status.get("scoreStr")
+                or item.get("score")
+                or ""
+            )
+            match = re.search(r"(\\d+)\\s*[-:]\\s*(\\d+)", str(score_text))
+            if match:
+                home_goals, away_goals = int(match.group(1)), int(match.group(2))
+
+        if home_goals is None or away_goals is None:
+            continue
+
+        date_value = (
+            status.get("utcTime")
+            or item.get("utcTime")
+            or item.get("date")
+            or item.get("kickoff")
+            or ""
+        )
+        if isinstance(date_value, (int, float)):
+            date_value = datetime.utcfromtimestamp(
+                date_value / 1000 if date_value > 100000000000 else date_value
+            ).isoformat()
+
+        key = (
+            str(date_value)[:10],
+            normalize_team_name(home_name),
+            normalize_team_name(away_name)
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        output.append({
+            "date": str(date_value),
+            "team1": str(home_name),
+            "team2": str(away_name),
+            "score": {"ft": [home_goals, away_goals]},
+            "source": "FotMob"
         })
 
-    return results
+    output.sort(key=lambda row: row.get("date") or "")
+    return output
+
+
+def get_fotmob_team_history(team_name):
+    """Fetch a team's recent completed matches from FotMob without an API key."""
+    cache_key = normalize_team_name(team_name)
+    now = time.time()
+    cached = FOTMOB_TEAM_CACHE.get(cache_key)
+    if cached and now - cached["time"] < FOTMOB_CACHE_SECONDS:
+        return cached["matches"]
+
+    team_id = _fotmob_find_team_id(team_name)
+    if not team_id:
+        FOTMOB_TEAM_CACHE[cache_key] = {"time": now, "matches": []}
+        return []
+
+    try:
+        response = session.get(
+            FOTMOB_BASE + "/teams",
+            params={
+                "id": team_id,
+                "tab": "fixtures",
+                "type": "team",
+                "timeZone": "UTC"
+            },
+            headers={"Referer": "https://www.fotmob.com/"},
+            timeout=(8, 18)
+        )
+        response.raise_for_status()
+        matches = _fotmob_extract_finished_matches(response.json(), team_name)
+        FOTMOB_TEAM_CACHE[cache_key] = {"time": now, "matches": matches}
+        return matches
+    except Exception as exc:
+        print("FotMob team history unavailable:", team_name, str(exc)[:180])
+        FOTMOB_TEAM_CACHE[cache_key] = {"time": now, "matches": []}
+        return []
+
+
+def _normalized_history_from_matches(matches, team_name, source_name="Unknown"):
+    target = normalize_team_name(team_name)
+    output = []
+    if not target:
+        return output
+    for match in matches or []:
+        home, away = match.get("team1") or "", match.get("team2") or ""
+        if target not in (normalize_team_name(home), normalize_team_name(away)):
+            continue
+        raw = match.get("score", {})
+        score = raw.get("ft", []) if isinstance(raw, dict) else raw
+        if not isinstance(score, list) or len(score) != 2:
+            continue
+        try:
+            hg, ag = int(score[0]), int(score[1])
+        except (TypeError, ValueError):
+            continue
+        output.append({"date": match.get("date") or "", "home": home, "away": away, "score": [hg, ag], "source": match.get("source") or source_name})
+    return output
+
+
+def _merge_match_history(*groups):
+    merged = {}
+    for group in groups:
+        for match in group or []:
+            key = (str(match.get("date", ""))[:10], normalize_team_name(match.get("home")), normalize_team_name(match.get("away")))
+            if key[1] and key[2]:
+                merged.setdefault(key, match)
+    rows = list(merged.values())
+    rows.sort(key=lambda m: m.get("date") or "")
+    return rows
+
+
+def team_recent_analysis(team_name, competition, limit=10):
+    """Recent form and goal-market rates calculated from completed match scores."""
+    league = OPENFOOTBALL_COMPETITIONS.get(competition)
+    if not league or not team_name:
+        return None
+    recent = openfootball_team_history(team_name, league, "2026-27")[-limit:]
+    if not recent:
+        return None
+    target = normalize_team_name(team_name)
+    w = d = l = gf = ga = clean = failed = btts = over25 = points = 0
+    form, sources = [], set()
+    for match in recent:
+        hg, ag = match["score"]
+        scored, conceded = (hg, ag) if normalize_team_name(match["home"]) == target else (ag, hg)
+        gf += scored; ga += conceded
+        clean += int(conceded == 0); failed += int(scored == 0)
+        btts += int(scored > 0 and conceded > 0); over25 += int(scored + conceded >= 3)
+        sources.add(match.get("source") or "League results")
+        if scored > conceded:
+            w += 1; points += 3; form.append("W")
+        elif scored == conceded:
+            d += 1; points += 1; form.append("D")
+        else:
+            l += 1; form.append("L")
+    n=len(recent)
+    return {"played":n,"wins":w,"draws":d,"losses":l,"goals_for":gf,"goals_against":ga,
+            "avg_gf":round(gf/n,2),"avg_ga":round(ga/n,2),"points_per_game":round(points/n,2),
+            "clean_sheets":clean,"failed_to_score":failed,"btts_rate":round(100*btts/n,1),
+            "over25_rate":round(100*over25/n,1),"form":"".join(form),"sources":sorted(sources)}
+
+
+def openfootball_team_history(team_name, league="en.1", season="2026-27"):
+    """Use the league's main feed, then independent free providers as fallback."""
+    competition = next((c for c, mapped in OPENFOOTBALL_COMPETITIONS.items() if mapped == league), None)
+    if league in ESPN_ADAPTED_LEAGUES:
+        primary = _normalized_history_from_matches(get_espn_team_history(team_name, league, season), team_name, "ESPN")
+    else:
+        primary = _normalized_history_from_matches(get_openfootball_matches(league, season), team_name, "OpenFootball")
+
+    extras = []
+    # Bypass ESPN adapter and try the public OpenFootball JSON directly if ESPN has no history.
+    if not primary and league in ESPN_ADAPTED_LEAGUES:
+        raw_url = OPENFOOTBALL_BASE + "/" + str(season) + "/" + str(league) + ".json"
+        try:
+            response = session.get(raw_url, timeout=(7, 15))
+            response.raise_for_status()
+            payload = response.json()
+            raw_matches = payload.get("matches", []) if isinstance(payload, dict) else []
+            extras.append(_normalized_history_from_matches(raw_matches, team_name, "OpenFootball"))
+        except (requests.RequestException, ValueError, TypeError) as exc:
+            print("OpenFootball secondary source unavailable:", league, str(exc)[:160])
+
+    if competition:
+        extras.append(_normalized_history_from_matches(
+            get_openligadb_matches(competition, season), team_name, "OpenLigaDB"
+        ))
+
+    # FotMob is an additional keyless source. Its public web endpoints are
+    # unofficial, so failures are isolated and never stop the prediction flow.
+    extras.append(_normalized_history_from_matches(
+        get_fotmob_team_history(team_name), team_name, "FotMob"
+    ))
+
+    return _merge_match_history(primary, *extras)
 
 
 def openfootball_team_stats(
     team_name,
     league="en.1",
-    season="2025-26"
+    season="2026-27"
 ):
 
     matches = openfootball_team_history(
@@ -2419,7 +3442,7 @@ def get_unified_team_stats(team_name, competition):
         "2026-27"
     )
 
-    if stats["played"] < 5:
+    if stats["played"] < 1:
         return None
 
     return stats
@@ -2450,6 +3473,8 @@ def api_openfootball():
         "eng.4",
         "arg.1",
         "bra.1",
+        "nor.1",
+        "swe.1",
         "kor.1",
         "jpn.1",
         "esp.2",
@@ -2506,6 +3531,8 @@ def api_openfootball_stats():
         "eng.4",
         "arg.1",
         "bra.1",
+        "nor.1",
+        "swe.1",
         "kor.1",
         "jpn.1",
         "esp.2",
@@ -2565,8 +3592,15 @@ def predict(
     if str(home_id) == str(away_id):
         return None, "Choose two different teams."
 
-    home_fd, home_error = form_stats(home_id)
-    away_fd, away_error = form_stats(away_id)
+    if is_local_team_id(home_id):
+        home_fd, home_error = None, "No verified match history found from ESPN, OpenFootball, OpenLigaDB or FotMob."
+    else:
+        home_fd, home_error = form_stats(home_id)
+
+    if is_local_team_id(away_id):
+        away_fd, away_error = None, "No verified match history found from ESPN, OpenFootball, OpenLigaDB or FotMob."
+    else:
+        away_fd, away_error = form_stats(away_id)
 
     home_of = None
     away_of = None
@@ -2583,7 +3617,7 @@ def predict(
             competition
         )
 
-    if competition in ("ELC", "SAU1", "SCO1", "PPL", "TUR1", "EFL1", "EFL2", "ARG1", "BRA1", "NOR1", "SWE1", "KOR1", "JPN1", "ESP2", "AUS1", "FAC", "EFL_CUP", "EL", "MEX1", "CDR", "COPPA", "CDF", "MLS") and home_of and away_of:
+    if competition in tuple(OPENFOOTBALL_COMPETITIONS.keys()) and home_of and away_of:
 
         home_gf = home_of["avg_gf"]
         home_ga = home_of["avg_ga"]
@@ -2614,7 +3648,7 @@ def predict(
 
         return None, "Home team: " + str(home_error)
 
-    if competition in ("ELC", "SAU1", "SCO1", "PPL", "TUR1", "EFL1", "EFL2", "ARG1", "BRA1", "NOR1", "SWE1", "KOR1", "JPN1", "ESP2", "AUS1", "FAC", "EFL_CUP", "EL", "MEX1", "CDR", "COPPA", "CDF", "MLS") and away_of:
+    if competition in tuple(OPENFOOTBALL_COMPETITIONS.keys()) and away_of:
 
         away_gf = away_of["avg_gf"]
         away_ga = away_of["avg_ga"]
@@ -2645,6 +3679,9 @@ def predict(
 
         return None, "Away team: " + str(away_error)
 
+    home_analysis = team_recent_analysis(home_name, competition, 10) if home_name else None
+    away_analysis = team_recent_analysis(away_name, competition, 10) if away_name else None
+
     data_sources = []
 
     if home_fd or away_fd:
@@ -2652,6 +3689,12 @@ def predict(
 
     if home_of or away_of:
         data_sources.append("League-specific results feed")
+
+    for analysis in (home_analysis, away_analysis):
+        if analysis:
+            for source_name in analysis.get("sources", []):
+                if source_name not in data_sources:
+                    data_sources.append(source_name)
 
     home_xg = max(
         0.15,
@@ -2730,8 +3773,59 @@ def predict(
             if away_fd else away_of["played"]
         ),
 
-        "data_sources": data_sources
+        "data_sources": data_sources,
+        "home_analysis": home_analysis,
+        "away_analysis": away_analysis
 
+    }
+
+    # --------------------------------------------------------
+    # ADDITIONAL MARKETS: derived from the same normalized
+    # Poisson score grid. These probabilities are mathematical
+    # model outputs, not bookmaker odds or guaranteed outcomes.
+    # --------------------------------------------------------
+    p_home = result["home"]
+    p_draw = result["draw"]
+    p_away = result["away"]
+    p_btts = result["btts"]
+
+    result["double_chance"] = {
+        "1X": p_home + p_draw,
+        "12": p_home + p_away,
+        "X2": p_draw + p_away
+    }
+    result["double_chance_btts"] = {
+        "1X + BTTS": sum(p for h, a, p in grid if h >= a and h > 0 and a > 0),
+        "12 + BTTS": sum(p for h, a, p in grid if h != a and h > 0 and a > 0),
+        "X2 + BTTS": sum(p for h, a, p in grid if h <= a and h > 0 and a > 0)
+    }
+
+    # Asian handicap examples: home -1.0 includes a push at exactly
+    # one-goal win; away +1.0 includes a push at exactly one-goal loss.
+    result["handicap"] = {
+        "Home -0.5": {"win": sum(p for h, a, p in grid if h > a), "push": 0.0},
+        "Home -1.0": {"win": sum(p for h, a, p in grid if h >= a + 2), "push": sum(p for h, a, p in grid if h == a + 1)},
+        "Away +1.0": {"win": sum(p for h, a, p in grid if a >= h), "push": sum(p for h, a, p in grid if h == a + 1)},
+        "Away +0.5": {"win": sum(p for h, a, p in grid if a >= h), "push": 0.0}
+    }
+
+    # Corners/cards/shots are NOT available consistently in the current
+    # free match-history feeds. Show transparent league-neutral baseline
+    # estimates rather than pretending these are verified team statistics.
+    # Poisson totals are illustrative and clearly marked as baseline-only.
+    def market_over_probability(mean, line):
+        cutoff = int(math.floor(line)) + 1
+        return min(1.0, max(0.0, 1.0 - sum(pois(mean, k) for k in range(cutoff))))
+
+    # Baseline means are deliberately labelled provisional until actual
+    # per-team event statistics are returned by a supported data source.
+    corner_mean = 9.5
+    card_mean = 4.2
+    shot_mean = 24.0
+    result["extra_markets"] = {
+        "corners": {"label": "Total Corners", "mean": corner_mean, "basis": "League-neutral baseline estimate", "lines": {"Over 8.5": market_over_probability(corner_mean, 8.5), "Over 9.5": market_over_probability(corner_mean, 9.5), "Over 10.5": market_over_probability(corner_mean, 10.5)}},
+        "cards": {"label": "Total Cards", "mean": card_mean, "basis": "League-neutral baseline estimate", "lines": {"Over 3.5": market_over_probability(card_mean, 3.5), "Over 4.5": market_over_probability(card_mean, 4.5), "Over 5.5": market_over_probability(card_mean, 5.5)}},
+        "shots": {"label": "Total Shots", "mean": shot_mean, "basis": "League-neutral baseline estimate", "lines": {"Over 21.5": market_over_probability(shot_mean, 21.5), "Over 23.5": market_over_probability(shot_mean, 23.5), "Over 25.5": market_over_probability(shot_mean, 25.5)}}
     }
 
     return result, None
@@ -2846,6 +3940,8 @@ def render(page, **kwargs):
 
         "home_name": "",
         "away_name": "",
+        "home_logo": "",
+        "away_logo": "",
 
         "error": "",
         "message": "",
@@ -2894,6 +3990,8 @@ def index():
 
     home_name = ""
     away_name = ""
+    home_logo = ""
+    away_logo = ""
     message = ""
 
     if request.method == "POST":
@@ -2922,6 +4020,8 @@ def index():
 
                 home_name = team_map[home_id]["name"]
                 away_name = team_map[away_id]["name"]
+                home_logo = team_map[home_id].get("logo") or team_map[home_id].get("crest") or ""
+                away_logo = team_map[away_id].get("logo") or team_map[away_id].get("crest") or ""
 
                 prediction, err = predict(
                     home_id,
@@ -2961,6 +4061,8 @@ def index():
         prediction=prediction,
         home_name=home_name,
         away_name=away_name,
+        home_logo=home_logo,
+        away_logo=away_logo,
         error=err,
         message=message
     )
@@ -3129,7 +4231,11 @@ def team():
                     + team_map[team_id]["name"]
                 )
 
-                stats, err = form_stats(team_id)
+                stats, err = form_stats(
+                    team_id,
+                    team_name=team_map[team_id]["name"],
+                    competition=comp
+                )
 
                 if stats:
 
@@ -3218,51 +4324,60 @@ def h2h():
                     + team_ids[team_b]
                 )
 
-                matches, err = finished_for_team(team_a)
-
-                if matches is not None:
-
+                if is_local_team_id(team_a) or is_local_team_id(team_b):
+                    league = OPENFOOTBALL_COMPETITIONS.get(comp)
+                    matches = (
+                        openfootball_team_history(team_ids[team_a], league, "2026-27")
+                        if league else []
+                    )
+                    target_b = normalize_team_name(team_ids[team_b])
                     matches = [
                         m for m in matches
-                        if (
-                            (m.get("homeTeam") or {}).get("id") == int(team_b)
-                            or
-                            (m.get("awayTeam") or {}).get("id") == int(team_b)
+                        if target_b in (
+                            normalize_team_name(m["home"]),
+                            normalize_team_name(m["away"])
                         )
-                    ]
-
-                    matches = matches[-10:]
+                    ][-10:]
 
                     for match in reversed(matches):
-
-                        score = (
-                            (match.get("score") or {}).get("fullTime")
-                            or {}
-                        )
-
+                        hg, ag = match["score"]
                         data.append((
-
-                            (match.get("utcDate") or "")[:10],
-
-                            (
-                                (match.get("homeTeam") or {}).get("name", "Home")
-                                + " "
-                                + str(score.get("home"))
-                                + " - "
-                                + str(score.get("away"))
-                                + " "
-                                + (match.get("awayTeam") or {}).get("name", "Away")
-                            )
-
+                            (match.get("date") or "")[:10],
+                            match["home"] + " " + str(hg) + " - "
+                            + str(ag) + " " + match["away"]
                         ))
+                else:
+                    matches, err = finished_for_team(team_a)
 
-                    if not data:
-                        err = "No recent head-to-head matches found."
+                    if matches is not None:
+                        matches = [
+                            m for m in matches
+                            if (
+                                (m.get("homeTeam") or {}).get("id") == int(team_b)
+                                or
+                                (m.get("awayTeam") or {}).get("id") == int(team_b)
+                            )
+                        ][-10:]
 
-                    else:
-                        data = [
-                            ("Recent Meetings", len(data))
-                        ] + data
+                        for match in reversed(matches):
+                            score = (
+                                (match.get("score") or {}).get("fullTime")
+                                or {}
+                            )
+                            data.append((
+                                (match.get("utcDate") or "")[:10],
+                                (
+                                    (match.get("homeTeam") or {}).get("name", "Home")
+                                    + " " + str(score.get("home")) + " - "
+                                    + str(score.get("away")) + " "
+                                    + (match.get("awayTeam") or {}).get("name", "Away")
+                                )
+                            ))
+
+                if not data:
+                    err = err or "No recent head-to-head matches found."
+                else:
+                    data = [("Recent Meetings", len(data))] + data
 
     return render(
         "h2h",
@@ -3287,9 +4402,13 @@ def table():
 
     if request.method == "POST":
 
-        data, err = api_get(
-            "/competitions/" + comp + "/standings"
-        )
+        data = None
+        if comp in FOOTBALL_DATA_COMPETITIONS:
+            data, err = api_get(
+                "/competitions/" + comp + "/standings"
+            )
+        else:
+            err = "Using public results feed for this competition."
 
         if data:
 
@@ -3323,12 +4442,20 @@ def table():
                         item.get("goalsFor"),
                         item.get("goalsAgainst"),
                         item.get("goalDifference"),
-                        item.get("points")
+                        item.get("points"),
+                        (item.get("team") or {}).get("crest") or ""
 
                     ])
 
             else:
                 err = "No league table available."
+
+        if not rows and comp in OPENFOOTBALL_COMPETITIONS:
+            rows = openfootball_standings_rows(comp, "2026-27")
+            if rows:
+                err = None
+            else:
+                err = "No completed results are available yet for this competition."
 
     return render(
         "table",
@@ -3357,13 +4484,16 @@ def finished():
 
     if request.method == "POST":
 
-        data, err = api_get(
-            "/competitions/" + comp + "/matches",
-            {
-                "status": "FINISHED",
-                "limit": 30
-            }
-        )
+        if comp in FOOTBALL_DATA_COMPETITIONS:
+            data, err = api_get(
+                "/competitions/" + comp + "/matches",
+                {
+                    "status": "FINISHED",
+                    "limit": 30
+                }
+            )
+        else:
+            data, err = None, None
 
         if data:
 
@@ -3395,7 +4525,7 @@ def finished():
 
                 ])
 
-        elif comp in ("ELC", "SAU1", "SCO1", "PPL", "TUR1", "EFL1", "EFL2", "ARG1", "BRA1", "NOR1", "SWE1", "KOR1", "JPN1", "ESP2", "AUS1", "FAC", "EFL_CUP", "EL", "MEX1", "CDR", "COPPA", "CDF", "MLS"):
+        elif comp in tuple(OPENFOOTBALL_COMPETITIONS.keys()):
             league = OPENFOOTBALL_COMPETITIONS.get(comp)
             matches = get_openfootball_matches(league, "2026-27") if league else []
             for match in matches:
@@ -3415,6 +4545,203 @@ def finished():
         rows=rows,
         error=err
     )
+
+
+# ============================================================
+# UPCOMING FIXTURES - ALL SUPPORTED LEAGUES
+# ============================================================
+
+FIXTURES_CACHE = {"time": 0, "matches": [], "sources": []}
+FIXTURES_CACHE_SECONDS = 300
+
+# Use the league-specific ESPN scoreboard, not the global "all" feed.
+# The global feed omits many competitions, which caused an empty fixtures tab.
+FIXTURE_ESPN_LEAGUES = {
+    "PL": "eng.1", "PD": "esp.1", "BL1": "ger.1", "SA": "ita.1",
+    "FL1": "fra.1", "CL": "uefa.champions", "PPL": "por.1",
+    "DED": "ned.1", "ELC": "eng.2", "SAU1": "ksa.1",
+    "SCO1": "sco.1", "TUR1": "tur.1", "EFL1": "eng.3",
+    "EFL2": "eng.4", "ARG1": "arg.1", "BRA1": "bra.1",
+    "NOR1": "nor.1", "SWE1": "swe.1", "KOR1": "kor.1",
+    "JPN1": "jpn.1", "ESP2": "esp.2", "AUS1": "aus.1",
+    "FAC": "eng.fa", "EFL_CUP": "eng.league_cup",
+    "EL": "uefa.europa", "MEX1": "mex.1", "CDR": "esp.copa_del_rey",
+    "COPPA": "ita.coppa_italia", "CDF": "fra.coupe_de_france",
+    "MLS": "usa.1"
+}
+
+
+def _fixture_team(competitor):
+    team = (competitor or {}).get("team") or {}
+    logos = team.get("logos") or []
+    logo = team.get("logo") or ""
+    if not logo and logos and isinstance(logos[0], dict):
+        logo = logos[0].get("href", "")
+    return {
+        "name": team.get("displayName") or team.get("name") or "Unknown",
+        "logo": logo or ""
+    }
+
+
+def _parse_espn_fixture_events(payload, start_date, end_date, fallback_league="Football"):
+    found = []
+    for event in (payload or {}).get("events", []) or []:
+        competitions = event.get("competitions") or []
+        if not competitions:
+            continue
+        comp = competitions[0]
+        competitors = comp.get("competitors") or []
+        home_obj = next((x for x in competitors if x.get("homeAway") == "home"), None)
+        away_obj = next((x for x in competitors if x.get("homeAway") == "away"), None)
+        if not home_obj or not away_obj:
+            continue
+        date_value = event.get("date") or comp.get("date")
+        if not date_value:
+            continue
+        try:
+            event_dt = datetime.fromisoformat(str(date_value).replace("Z", "+00:00"))
+            if event_dt.date() < start_date or event_dt.date() > end_date:
+                continue
+        except (ValueError, TypeError):
+            continue
+        league_obj = event.get("league") or {}
+        if isinstance(league_obj, list):
+            league_obj = league_obj[0] if league_obj else {}
+        league_name = (
+            league_obj.get("name") if isinstance(league_obj, dict) else None
+        ) or (event.get("season") or {}).get("name") or fallback_league
+        status_obj = ((comp.get("status") or {}).get("type") or {})
+        home, away = _fixture_team(home_obj), _fixture_team(away_obj)
+        found.append({
+            "id": str(event.get("id") or ""),
+            "date": event_dt.isoformat(),
+            "league": league_name,
+            "home": home["name"], "away": away["name"],
+            "home_logo": home["logo"], "away_logo": away["logo"],
+            "status": status_obj.get("shortDetail") or status_obj.get("detail") or "Scheduled",
+            "state": status_obj.get("state") or "pre",
+            "source": "ESPN"
+        })
+    return found
+
+
+def _fetch_one_league_fixtures(item, start_date, end_date):
+    code, league_slug = item
+    league_name = COMPETITIONS.get(code, code)
+    base_url = ESPN_API_BASE + league_slug + "/scoreboard"
+    params = {
+        "dates": start_date.strftime("%Y%m%d") + "-" + end_date.strftime("%Y%m%d"),
+        "limit": 500
+    }
+    try:
+        response = requests.get(base_url, params=params, timeout=(4, 10))
+        response.raise_for_status()
+        payload = response.json()
+        matches = _parse_espn_fixture_events(payload, start_date, end_date, league_name)
+        # ESPN sometimes returns an empty range response even when individual
+        # match-day scoreboards contain fixtures. Retry each day when empty.
+        if matches:
+            return matches, None
+        range_error = "Empty range response"
+    except (requests.RequestException, ValueError) as exc:
+        range_error = str(exc)[:140]
+
+    daily = []
+    day = start_date
+    while day <= end_date:
+        try:
+            r = requests.get(
+                base_url,
+                params={"dates": day.strftime("%Y%m%d"), "limit": 100},
+                timeout=(3, 8)
+            )
+            if r.status_code == 200:
+                daily.extend(_parse_espn_fixture_events(r.json(), day, day, league_name))
+        except (requests.RequestException, ValueError) as day_exc:
+            print("Fixture daily feed error:", league_slug, day, str(day_exc)[:100])
+        day += timedelta(days=1)
+    return daily, range_error if not daily else None
+
+
+def get_upcoming_fixtures(force=False):
+    now_ts = time.time()
+    if (not force and FIXTURES_CACHE["time"]
+            and now_ts - FIXTURES_CACHE["time"] < FIXTURES_CACHE_SECONDS):
+        return FIXTURES_CACHE["matches"], FIXTURES_CACHE["sources"]
+
+    # Build the rolling seven-day window using UTC timestamps from the data source.
+    start_date = datetime.utcnow().date()
+    end_date = start_date + timedelta(days=6)
+    matches, sources = [], []
+
+    # Fetch all supported league feeds in parallel. This avoids depending on
+    # ESPN's incomplete global soccer feed and keeps the page responsive.
+    jobs = list(FIXTURE_ESPN_LEAGUES.items())
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [pool.submit(_fetch_one_league_fixtures, item, start_date, end_date) for item in jobs]
+        for future in as_completed(futures):
+            try:
+                league_matches, error = future.result()
+                matches.extend(league_matches)
+            except Exception as exc:
+                print("Fixture provider worker error:", str(exc)[:140])
+    if matches:
+        sources.append("ESPN league feeds")
+
+    # Football-Data.org backup is optional and only used when the user has
+    # configured a token. ESPN remains the no-token primary provider.
+    if FD_TOKEN:
+        for code in sorted(FOOTBALL_DATA_COMPETITIONS):
+            try:
+                response = requests.get(
+                    FOOTBALL_DATA_URL + "/competitions/" + code + "/matches",
+                    headers={"X-Auth-Token": FD_TOKEN},
+                    params={"dateFrom": start_date.isoformat(), "dateTo": end_date.isoformat()},
+                    timeout=(4, 8)
+                )
+                if response.status_code != 200:
+                    continue
+                for item in response.json().get("matches", []) or []:
+                    utc_date = item.get("utcDate")
+                    home, away = item.get("homeTeam") or {}, item.get("awayTeam") or {}
+                    if not utc_date or not home.get("name") or not away.get("name"):
+                        continue
+                    matches.append({
+                        "id": str(item.get("id") or ""), "date": utc_date,
+                        "league": (item.get("competition") or {}).get("name") or COMPETITIONS.get(code, code),
+                        "home": home.get("name"), "away": away.get("name"),
+                        "home_logo": home.get("crest") or "", "away_logo": away.get("crest") or "",
+                        "status": item.get("status") or "Scheduled", "state": "pre", "source": "Football-Data.org"
+                    })
+                sources.append("Football-Data.org")
+            except (requests.RequestException, ValueError) as exc:
+                print("Football-Data fixtures error:", code, str(exc)[:120])
+
+    # De-duplicate by kickoff and club names, preferring records with both crests.
+    unique = {}
+    for match in matches:
+        key = (
+            str(match.get("date", ""))[:16],
+            re.sub(r"[^a-z0-9]", "", str(match.get("home", "")).lower()),
+            re.sub(r"[^a-z0-9]", "", str(match.get("away", "")).lower())
+        )
+        old = unique.get(key)
+        if old is None or (not old.get("home_logo") and match.get("home_logo")):
+            unique[key] = match
+    result = sorted(unique.values(), key=lambda x: x.get("date", ""))
+    FIXTURES_CACHE.update({"time": now_ts, "matches": result, "sources": sorted(set(sources))})
+    return result, sorted(set(sources))
+
+
+@app.route("/fixtures")
+def fixtures_page():
+    return render("fixtures")
+
+
+@app.route("/api/fixtures")
+def api_fixtures():
+    matches, sources = get_upcoming_fixtures(force=request.args.get("refresh") == "1")
+    return jsonify({"matches": matches, "sources": sources, "count": len(matches)})
 
 
 # ============================================================
