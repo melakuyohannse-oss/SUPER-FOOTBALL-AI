@@ -892,22 +892,6 @@ td{color:#e2edff}
   <span style="display:flex;gap:7px;align-items:center"><button id="sfaiInstallBtn" type="button" style="width:auto;margin:0;padding:9px 13px">INSTALL</button><button id="sfaiInstallClose" type="button" aria-label="Close" style="width:auto;margin:0;padding:9px 11px;background:#243b5a;color:white">×</button></span>
 </div>
 
-<div id="sfaiNotifyWidget" style="position:fixed;right:14px;bottom:16px;z-index:10000;font-family:Arial,sans-serif">
-  <button id="sfaiNotifyOpen" type="button" aria-label="Notification settings"
-    style="width:48px;height:48px;border-radius:50%;border:1px solid #168dbb;background:#102746;color:#fff;font-size:20px;box-shadow:0 4px 18px #0008">🔔</button>
-  <section id="sfaiNotifyPanel" aria-label="SFAI notification settings"
-    style="display:none;position:absolute;right:0;bottom:58px;width:min(310px,calc(100vw - 36px));padding:15px;background:#08172b;color:#eaf6ff;border:1px solid #168dbb;border-radius:14px;box-shadow:0 8px 28px #0009">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-      <b style="font-size:15px">SFAI Notifications</b>
-      <button id="sfaiNotifyClose" type="button" style="width:auto;margin:0;padding:4px 9px;background:#243b5a;color:white">×</button>
-    </div>
-    <p style="font-size:12px;color:#b8d1e6;margin:8px 0 12px">Choose the alerts you want. Browser permission is requested only when you enable notifications.</p>
-    <label style="display:flex;gap:9px;align-items:center;margin:10px 0;font-size:13px"><input id="sfaiUpcomingToggle" type="checkbox"> Match starting soon (15 minutes)</label>
-    <label style="display:flex;gap:9px;align-items:center;margin:10px 0;font-size:13px"><input id="sfaiLiveToggle" type="checkbox"> Match goes live</label>
-    <button id="sfaiNotifyEnable" type="button" style="width:100%;margin:10px 0 0;padding:10px;background:#087eaa;color:white;border:0;border-radius:8px;font-weight:bold">ENABLE BROWSER ALERTS</button>
-    <p id="sfaiNotifyStatus" role="status" style="font-size:11px;color:#b8d1e6;margin:9px 0 0">Notifications are off.</p>
-  </section>
-</div>
 <div class="wrap">
 
 <div class="header">
@@ -1695,6 +1679,26 @@ footer {
 </head>
 
 <body>
+<div id="sfaiNotifyWidget" style="position:fixed;right:14px;bottom:16px;z-index:10000;font-family:Arial,sans-serif">
+  <button id="sfaiNotifyOpen" type="button" aria-label="Notification settings"
+    style="width:48px;height:48px;border-radius:50%;border:1px solid #168dbb;background:#102746;color:#fff;font-size:20px;box-shadow:0 4px 18px #0008">🔔</button>
+  <section id="sfaiNotifyPanel" aria-label="SFAI notification settings"
+    style="display:none;position:absolute;right:0;bottom:58px;width:min(310px,calc(100vw - 36px));padding:15px;background:#08172b;color:#eaf6ff;border:1px solid #168dbb;border-radius:14px;box-shadow:0 8px 28px #0009">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <b style="font-size:15px">SFAI Notifications</b>
+      <button id="sfaiNotifyClose" type="button" style="width:auto;margin:0;padding:4px 9px;background:#243b5a;color:white">×</button>
+    </div>
+    <p style="font-size:12px;color:#b8d1e6;margin:8px 0 12px">Choose the alerts you want. Browser permission is requested only when you enable notifications.</p>
+    <label style="display:flex;gap:9px;align-items:center;margin:10px 0;font-size:13px"><input id="sfaiUpcomingToggle" type="checkbox"> Upcoming match reminders (within 24 hours)</label>
+    <label style="display:flex;gap:9px;align-items:center;margin:10px 0;font-size:13px"><input id="sfaiSoonToggle" type="checkbox"> Match starting soon (15 minutes)</label>
+    <label style="display:flex;gap:9px;align-items:center;margin:10px 0;font-size:13px"><input id="sfaiLiveToggle" type="checkbox"> Match goes live</label>
+    <label style="display:flex;gap:9px;align-items:center;margin:10px 0;font-size:13px"><input id="sfaiPredictionToggle" type="checkbox"> New match prediction generated</label>
+    <label style="display:flex;gap:9px;align-items:center;margin:10px 0;font-size:13px"><input id="sfaiLeagueToggle" type="checkbox"> Important league match reminders</label>
+    <label style="display:flex;gap:9px;align-items:center;margin:10px 0;font-size:13px"><input id="sfaiConfidenceToggle" type="checkbox"> High-confidence predictions (70%+)</label>
+    <button id="sfaiNotifyEnable" type="button" style="width:100%;margin:10px 0 0;padding:10px;background:#087eaa;color:white;border:0;border-radius:8px;font-weight:bold">ENABLE BROWSER ALERTS</button>
+    <p id="sfaiNotifyStatus" role="status" style="font-size:11px;color:#b8d1e6;margin:9px 0 0">Notifications are off.</p>
+  </section>
+</div>
 <div class="wrap">
 
 <div class="topbar">
@@ -2754,38 +2758,50 @@ document.addEventListener("DOMContentLoaded",()=>{
     const notifyEnable = document.getElementById("sfaiNotifyEnable");
     const notifyStatus = document.getElementById("sfaiNotifyStatus");
     const upcomingToggle = document.getElementById("sfaiUpcomingToggle");
+    const soonToggle = document.getElementById("sfaiSoonToggle");
     const liveToggle = document.getElementById("sfaiLiveToggle");
-    const notifyPrefsKey = "sfai_notification_preferences_v1";
-    let notifyPrefs = {upcoming:false, live:false};
+    const predictionToggle = document.getElementById("sfaiPredictionToggle");
+    const leagueToggle = document.getElementById("sfaiLeagueToggle");
+    const confidenceToggle = document.getElementById("sfaiConfidenceToggle");
+    const notifyPrefsKey = "sfai_notification_preferences_v2";
+    let notifyPrefs = {upcoming:false, soon:false, live:false, prediction:false, league:false, confidence:false};
     try { notifyPrefs = Object.assign(notifyPrefs, JSON.parse(localStorage.getItem(notifyPrefsKey) || "{}")); } catch (_) {}
-    if (upcomingToggle) upcomingToggle.checked = !!notifyPrefs.upcoming;
-    if (liveToggle) liveToggle.checked = !!notifyPrefs.live;
+    const toggles = [
+        ["upcoming", upcomingToggle], ["soon", soonToggle], ["live", liveToggle],
+        ["prediction", predictionToggle], ["league", leagueToggle], ["confidence", confidenceToggle]
+    ];
+    toggles.forEach(([key, el]) => { if (el) el.checked = !!notifyPrefs[key]; });
 
     const saveNotifyPrefs = () => {
-        notifyPrefs = {upcoming:!!(upcomingToggle && upcomingToggle.checked), live:!!(liveToggle && liveToggle.checked)};
+        toggles.forEach(([key, el]) => { notifyPrefs[key] = !!(el && el.checked); });
         try { localStorage.setItem(notifyPrefsKey, JSON.stringify(notifyPrefs)); } catch (_) {}
+        updateNotifyStatus();
+        if (notificationSupported && Notification.permission === "granted" && anyNotifyPreference()) {
+            checkSFAIFixtureAlerts();
+            checkSFAIPredictionAlert();
+        }
     };
+    toggles.forEach(([, el]) => { if (el) el.addEventListener("change", saveNotifyPrefs); });
     if (notifyOpen && notifyPanel) notifyOpen.addEventListener("click", () => {
         notifyPanel.style.display = notifyPanel.style.display === "block" ? "none" : "block";
     });
     if (notifyClose && notifyPanel) notifyClose.addEventListener("click", () => notifyPanel.style.display = "none");
-    if (upcomingToggle) upcomingToggle.addEventListener("change", saveNotifyPrefs);
-    if (liveToggle) liveToggle.addEventListener("change", saveNotifyPrefs);
 
     const notificationSupported = ("Notification" in window) && ("serviceWorker" in navigator);
+    const anyNotifyPreference = () => toggles.some(([key]) => !!notifyPrefs[key]);
     const updateNotifyStatus = () => {
         if (!notifyStatus) return;
         if (!notificationSupported) notifyStatus.textContent = "This browser does not support app notifications.";
         else if (Notification.permission === "denied") notifyStatus.textContent = "Notifications are blocked in browser settings.";
-        else if (Notification.permission === "granted" && (notifyPrefs.upcoming || notifyPrefs.live)) notifyStatus.textContent = "Alerts enabled on this device while SFAI is open.";
-        else notifyStatus.textContent = "Notifications are off. Choose alerts and enable them.";
+        else if (Notification.permission === "granted" && anyNotifyPreference()) notifyStatus.textContent = "Your selected alerts are enabled on this device while SFAI is open.";
+        else notifyStatus.textContent = "Choose one or more alerts, then enable browser notifications.";
     };
     updateNotifyStatus();
 
     if (notifyEnable) notifyEnable.addEventListener("click", async () => {
         saveNotifyPrefs();
         if (!notificationSupported) { updateNotifyStatus(); return; }
-        if (!notifyPrefs.upcoming && !notifyPrefs.live) {
+        if (!anyNotifyPreference()) {
             if (notifyStatus) notifyStatus.textContent = "Select at least one alert type first.";
             return;
         }
@@ -2801,9 +2817,13 @@ document.addEventListener("DOMContentLoaded",()=>{
             }
         } catch (_) {}
         updateNotifyStatus();
+        if (Notification.permission === "granted") {
+            checkSFAIFixtureAlerts();
+            checkSFAIPredictionAlert();
+        }
     });
 
-    const notifiedMatchesKey = "sfai_notified_matches_v1";
+    const notifiedMatchesKey = "sfai_notified_matches_v2";
     const getNotifiedMatches = () => {
         try { return JSON.parse(localStorage.getItem(notifiedMatchesKey) || "{}"); } catch (_) { return {}; }
     };
@@ -2818,8 +2838,14 @@ document.addEventListener("DOMContentLoaded",()=>{
             }
         } catch (_) {}
     };
+    const importantLeague = match => {
+        const label = String(match.league || "").toLowerCase();
+        const code = String(match.competition_code || "").toUpperCase();
+        return ["PL","PD","BL1","SA","FL1","CL","EL","PPL","DED","FAC","EFL","MLS"].includes(code) ||
+            /premier league|la liga|bundesliga|serie a|ligue 1|champions league|europa league|fa cup|carabao cup|eredivisie|primeira liga|major league soccer/.test(label);
+    };
     const checkSFAIFixtureAlerts = async () => {
-        if ((!notifyPrefs.upcoming && !notifyPrefs.live) || Notification.permission !== "granted") return;
+        if (!anyNotifyPreference() || Notification.permission !== "granted") return;
         try {
             const response = await fetch("/api/fixtures", {credentials:"same-origin"});
             if (!response.ok) return;
@@ -2832,9 +2858,15 @@ document.addEventListener("DOMContentLoaded",()=>{
                 const kickoff = new Date(match.date).getTime();
                 if (!Number.isFinite(kickoff) || !match.home || !match.away) return;
                 const key = String(match.id || (match.league+"|"+match.home+"|"+match.away+"|"+match.date));
-                const status = String(match.status || "").toLowerCase();
+                const status = String(match.status || match.state || "").toLowerCase();
                 const title = match.home + " vs " + match.away;
-                if (notifyPrefs.upcoming && kickoff > now && kickoff - now <= 15*60*1000 && !notified[key+":soon"]) {
+                const mins = (kickoff-now)/60000;
+                const isPreMatch = !/final|finished|post|full.?time|cancel|postponed/.test(status) && !/live|in.?play|1st half|2nd half|half time/.test(status);
+                if (notifyPrefs.upcoming && isPreMatch && mins > 15 && mins <= 24*60 && !notified[key+":upcoming"]) {
+                    sendSFAINotification("Upcoming match", title+" starts within 24 hours.", "sfai-upcoming-"+key);
+                    notified[key+":upcoming"] = now; changed = true;
+                }
+                if (notifyPrefs.soon && isPreMatch && mins > 0 && mins <= 15 && !notified[key+":soon"]) {
                     sendSFAINotification("Match starting soon", title+" is scheduled to kick off in 15 minutes or less.", "sfai-soon-"+key);
                     notified[key+":soon"] = now; changed = true;
                 }
@@ -2843,16 +2875,44 @@ document.addEventListener("DOMContentLoaded",()=>{
                     sendSFAINotification("Match is live", title+" has started.", "sfai-live-"+key);
                     notified[key+":live"] = now; changed = true;
                 }
+                if (notifyPrefs.league && importantLeague(match) && isPreMatch && mins > 0 && mins <= 24*60 && !notified[key+":league"]) {
+                    sendSFAINotification("Important league match", title+" · "+(match.league || "Major competition"), "sfai-league-"+key);
+                    notified[key+":league"] = now; changed = true;
+                }
             });
             if (changed) {
                 const keys = Object.keys(notified);
-                if (keys.length > 500) keys.slice(0, keys.length-500).forEach(k => delete notified[k]);
+                if (keys.length > 700) keys.slice(0, keys.length-700).forEach(k => delete notified[k]);
                 localStorage.setItem(notifiedMatchesKey, JSON.stringify(notified));
             }
         } catch (_) {}
     };
-    if (notificationSupported && (notifyPrefs.upcoming || notifyPrefs.live)) {
+
+    const checkSFAIPredictionAlert = () => {
+        if (!notificationSupported || Notification.permission !== "granted") return;
+        if (!notifyPrefs.prediction && !notifyPrefs.confidence) return;
+        const resultCard = document.querySelector(".result");
+        if (!resultCard) return;
+        const teams = resultCard.querySelector(".prediction-teams");
+        const teamNames = teams ? teams.innerText.replace(/\s+/g, " ").trim() : "Your selected match";
+        const confidenceText = resultCard.innerText.match(/Model confidence score:\s*(\d+(?:\.\d+)?)\s*\/\s*100/i);
+        const score = confidenceText ? Number(confidenceText[1]) : null;
+        const signature = teamNames + "|" + (score === null ? "unknown" : score) + "|" + resultCard.innerText.slice(0, 500);
+        const key = "sfai_last_prediction_alert_v2";
+        let previous = "";
+        try { previous = localStorage.getItem(key) || ""; } catch (_) {}
+        if (signature === previous) return;
+        try { localStorage.setItem(key, signature); } catch (_) {}
+        if (notifyPrefs.prediction) {
+            sendSFAINotification("SFAI prediction updated", teamNames+" · A new match analysis is available.", "sfai-prediction-"+btoa(unescape(encodeURIComponent(signature))).slice(0,60));
+        }
+        if (notifyPrefs.confidence && score !== null && score >= 70) {
+            sendSFAINotification("High-confidence SFAI analysis", teamNames+" · Model confidence "+score+"/100. This is not a guarantee.", "sfai-confidence-"+btoa(unescape(encodeURIComponent(signature))).slice(0,60));
+        }
+    };
+    if (notificationSupported && anyNotifyPreference()) {
         checkSFAIFixtureAlerts();
+        checkSFAIPredictionAlert();
         setInterval(checkSFAIFixtureAlerts, 60000);
     }
 
