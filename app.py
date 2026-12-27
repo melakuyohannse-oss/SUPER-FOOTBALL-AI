@@ -13,6 +13,7 @@ import html
 import sqlite3
 import uuid
 import hmac
+import secrets
 import requests
 import xml.etree.ElementTree as ET
 
@@ -273,6 +274,79 @@ def init_analytics():
         connection.execute("""
             CREATE INDEX IF NOT EXISTS idx_search_date
             ON search_events(searched_at)
+        """)
+
+        # Public prediction arena. One anonymous signed-session player can
+        # submit one editable pick per fixture until kickoff.
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS arena_profiles (
+                player_id TEXT PRIMARY KEY,
+                display_name TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS arena_predictions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fixture_key TEXT NOT NULL,
+                player_id TEXT NOT NULL,
+                display_name TEXT NOT NULL,
+                competition_code TEXT NOT NULL,
+                competition_name TEXT NOT NULL,
+                home_team TEXT NOT NULL,
+                away_team TEXT NOT NULL,
+                home_logo TEXT DEFAULT '',
+                away_logo TEXT DEFAULT '',
+                kickoff_utc TEXT NOT NULL,
+                predicted_home INTEGER NOT NULL,
+                predicted_away INTEGER NOT NULL,
+                actual_home INTEGER,
+                actual_away INTEGER,
+                evaluated INTEGER NOT NULL DEFAULT 0,
+                result_correct INTEGER NOT NULL DEFAULT 0,
+                exact_correct INTEGER NOT NULL DEFAULT 0,
+                points INTEGER NOT NULL DEFAULT 0,
+                evaluation_source TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(fixture_key, player_id)
+            )
+        """)
+
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_arena_fixture_kickoff
+            ON arena_predictions(kickoff_utc, evaluated)
+        """)
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_arena_player_points
+            ON arena_predictions(player_id, points)
+        """)
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS arena_ai_predictions (
+                fixture_key TEXT PRIMARY KEY,
+                competition_code TEXT NOT NULL,
+                home_team TEXT NOT NULL,
+                away_team TEXT NOT NULL,
+                predicted_home INTEGER NOT NULL,
+                predicted_away INTEGER NOT NULL,
+                home_probability REAL,
+                draw_probability REAL,
+                away_probability REAL,
+                confidence TEXT DEFAULT 'LOW',
+                model_version TEXT DEFAULT 'SFAI-Arena-v1',
+                evaluated INTEGER NOT NULL DEFAULT 0,
+                actual_home INTEGER,
+                actual_away INTEGER,
+                result_correct INTEGER NOT NULL DEFAULT 0,
+                exact_correct INTEGER NOT NULL DEFAULT 0,
+                points INTEGER NOT NULL DEFAULT 0,
+                evaluation_source TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
         """)
 
         connection.commit()
@@ -976,6 +1050,10 @@ def admin_dashboard():
 OPENFOOTBALL_CACHE = {}
 OPENFOOTBALL_CACHE_SECONDS = 1800
 
+# Fast Brain: short cache for successful API reads. Failures are never cached.
+FOOTBALL_API_CACHE = {}
+FOOTBALL_API_CACHE_SECONDS = 90
+
 NEWS_CACHE = {
     "time": 0,
     "items": []
@@ -1320,6 +1398,49 @@ footer {
 .table-team{display:flex;align-items:center;gap:8px;min-width:145px}
 .table-team img{width:27px;height:27px;object-fit:contain;flex:0 0 27px}
 
+
+.arena-hero{border-color:#5c4b20;background:linear-gradient(140deg,#102342,#07152b 65%,#182a45)}
+.arena-score-rules{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0}
+.arena-score-rules div{background:#07162c;border:1px solid #29466e;border-radius:12px;padding:12px 6px;text-align:center}
+.arena-score-rules b{display:block;color:#ffd45d;font-size:21px}
+.arena-score-rules span{display:block;color:#a9bfdc;font-size:11px;margin-top:4px}
+.arena-profile-line,.arena-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.arena-tag{font-size:10px;color:#71e3ff;border:1px solid #24638a;border-radius:20px;padding:5px 9px}
+.arena-edit-profile{margin-top:10px;color:#9fb2d0;font-size:12px}
+.arena-edit-profile summary{cursor:pointer}
+.arena-refresh{color:#67dfff;text-decoration:none;font-weight:bold;font-size:13px}
+.arena-fixture{background:#07162c;border:1px solid #29466e;border-radius:14px;padding:13px;margin:13px 0}
+.arena-fixture-meta{display:flex;justify-content:space-between;gap:8px;color:#9fb2d0;font-size:11px;margin-bottom:12px}
+.arena-teams{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr);align-items:center;gap:7px}
+.arena-team{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px}
+.arena-team.away{justify-content:flex-end;text-align:right}
+.arena-team img{width:29px;height:29px;object-fit:contain;flex:0 0 29px}
+.arena-team b{overflow-wrap:anywhere}
+.arena-vs{text-align:center;color:#ffd45d;font-size:11px;font-weight:900}
+.arena-pick-form{margin-top:13px;padding-top:12px;border-top:1px solid #243b5a}
+.arena-score-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.arena-score-fields label{margin:0;font-size:11px;color:#aec3df}
+.arena-score-fields input{margin-top:6px;text-align:center;font-size:18px;font-weight:bold}
+.arena-pick-form button{margin-top:10px}
+.arena-table{min-width:590px}
+.arena-me{background:#12395a}
+.arena-footnote{padding:8px 4px 16px}
+@media(max-width:520px){.arena-score-rules b{font-size:18px}.arena-team{font-size:11px;gap:5px}.arena-team img{width:24px;height:24px;flex-basis:24px}}
+
+.arena-stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}
+.arena-stat{background:#07162c;border:1px solid #29466e;border-radius:12px;padding:12px 8px;text-align:center;min-width:0}
+.arena-stat b{display:block;color:#ffd45d;font-size:21px;overflow-wrap:anywhere}
+.arena-stat span{display:block;color:#a9bfdc;font-size:10px;margin-top:5px;text-transform:uppercase;letter-spacing:.4px}
+.arena-achievements{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.arena-achievement{border:1px solid #29466e;background:#0b1b34;border-radius:11px;padding:11px;font-size:12px}
+.arena-achievement.earned{border-color:#9b7928;background:#1c2b3b}
+.arena-achievement b{display:block;color:#ffd45d;margin-bottom:4px}
+.arena-achievement.locked{opacity:.58}
+.arena-achievement small{display:block;color:#8fe7ff;font-size:10px;margin-top:7px;font-weight:700}
+.arena-month-label{color:#69e4ff;font-size:12px;font-weight:800;margin:8px 0}
+@media(max-width:520px){.arena-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.arena-achievements{grid-template-columns:1fr}}
+
+
 .fixture-controls{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:14px 0}
 .fixture-filter{margin:0;padding:11px 5px;background:#142746;color:#d9eaff;border:1px solid #35547c;font-size:13px}
 .fixture-filter.active{background:linear-gradient(100deg,#087cff,#00c8ff);color:#001326}
@@ -1373,6 +1494,7 @@ footer {
 <a href="/table">🏆 League Table</a>
 <a href="/finished">📋 Finished Matches</a>
 <a href="/fixtures">📅 Fixtures</a>
+<a href="/arena">🏟️ Prediction Arena</a>
 <a href="/live">🔴 Live Scores</a>
 <a href="/history">🗂 History</a>
 <a href="/accuracy">🎯 Accuracy</a>
@@ -1458,7 +1580,62 @@ footer {
 </div>
 
 <div class="notice">
-<h3>🧠 Sports Mole Match Intelligence</h3>
+<h3>🧠 SFAI Match Intelligence Engine</h3>
+<p><b>Recent-form comparison:</b> {{prediction.intelligence.momentum_summary}}</p>
+<div class="small">
+<b>{{home_name}}</b> · {{prediction.intelligence.home_form.label}}
+· Momentum {{prediction.intelligence.home_form.score}}/100
+· Form {{prediction.intelligence.home_form.form or 'N/A'}}
+· PPG {{prediction.intelligence.home_form.points_per_game if prediction.intelligence.home_form.points_per_game is not none else 'N/A'}}
+</div>
+<div class="small">
+<b>{{away_name}}</b> · {{prediction.intelligence.away_form.label}}
+· Momentum {{prediction.intelligence.away_form.score}}/100
+· Form {{prediction.intelligence.away_form.form or 'N/A'}}
+· PPG {{prediction.intelligence.away_form.points_per_game if prediction.intelligence.away_form.points_per_game is not none else 'N/A'}}
+</div>
+<p><b>Match-related news:</b> {{prediction.intelligence.news_count}} reports
+· <b>Coverage:</b> {{prediction.intelligence.evidence_quality}}</p>
+{% if prediction.intelligence.categories %}
+{% for category in prediction.intelligence.categories %}
+<div class="small"><b>{{category.name}}</b> — {{category.status}} ({{category.independent_sources}} publisher(s): {{category.publishers|join(', ')}})</div>
+{% endfor %}
+{% else %}
+<p class="small">No recent match-specific reports were matched to these teams.</p>
+{% endif %}
+{% if prediction.intelligence['items'] %}
+{% for article in prediction.intelligence['items'] %}
+<div class="row"><b>{{article.title}}</b></div>
+<p class="small">{{article.source}} · {{article.freshness}} · {{article.matched_teams|join(', ')}}</p>
+{% if article.description %}<p class="small">{{article.description}}</p>{% endif %}
+<a href="{{article.link}}" target="_blank" rel="noopener noreferrer">Read source →</a>
+{% endfor %}
+{% endif %}
+<p class="small"><b>Model decision:</b> {{prediction.intelligence.decision_note}}</p>
+<p class="small">{{prediction.intelligence.disclaimer}}</p>
+</div>
+
+<div class="notice">
+<h3>🧠 SFAI BRAIN — FIVE-LAYER ANALYSIS</h3>
+<div class="small"><b>Fast Brain:</b> {{prediction.sfai_brain.fast.status}} — {{prediction.sfai_brain.fast.note}}</div>
+<div class="small"><b>Smart Brain:</b> {{prediction.sfai_brain.smart.status}} — {{prediction.sfai_brain.smart.note}}</div>
+<div class="small"><b>Global Brain:</b> {{prediction.sfai_brain.global.status}} · {{prediction.sfai_brain.global.competition}} · Samples {{prediction.sfai_brain.global.home_sample}} / {{prediction.sfai_brain.global.away_sample}} · Sources {{prediction.sfai_brain.global.source_count}}</div>
+<p class="small">{{prediction.sfai_brain.global.note}}</p>
+<div class="small"><b>Learning Brain:</b> {{prediction.sfai_brain.learning.learning_status}} · Evaluated {{prediction.sfai_brain.learning.evaluated}} · 1X2 accuracy {{prediction.sfai_brain.learning.accuracy if prediction.sfai_brain.learning.accuracy is not none else 'N/A'}}% · Brier {{prediction.sfai_brain.learning.brier_score if prediction.sfai_brain.learning.brier_score is not none else 'N/A'}}</div>
+<p class="small">{{prediction.sfai_brain.learning.note}}</p>
+<div class="row"><b>Decision Brain: {{prediction.sfai_brain.decision.status}}</b></div>
+<p><b>{{prediction.sfai_brain.decision.selection}}</b> · Model probability {{prediction.sfai_brain.decision.probability}}% · Required threshold {{prediction.sfai_brain.decision.threshold}}%</p>
+<div class="small">Top model signals: {% for signal in prediction.sfai_brain.decision.top_signals %}{{signal.market}} {{signal.probability}}%{% if not loop.last %} · {% endif %}{% endfor %}</div>
+<p class="small">{{prediction.sfai_brain.decision.rule}}</p>
+<hr>
+<div class="small"><b>Statistical matchup:</b> {{prediction.sfai_brain.context.tactical_proxy.summary}}</div>
+<div class="small"><b>Weather:</b> {{prediction.sfai_brain.context.weather.status}} — {{prediction.sfai_brain.context.weather.note}}</div>
+<div class="small"><b>Referee:</b> {{prediction.sfai_brain.context.referee.status}} — {{prediction.sfai_brain.context.referee.note}}</div>
+<div class="small"><b>Lineups:</b> {{prediction.sfai_brain.context.lineups.status}} — {{prediction.sfai_brain.context.lineups.note}}</div>
+</div>
+
+<div class="notice">
+<h3>Sports Mole Source Feed</h3>
 <p>{{prediction.sports_mole_context.status}}</p>
 {% if prediction.sports_mole_context['items'] %}
 {% for article in prediction.sports_mole_context['items'] %}
@@ -1743,6 +1920,204 @@ Form sample: {{prediction.home_played}} home-team matches, {{prediction.away_pla
 {% endif %}
 </div>
 
+{% elif page == "arena" %}
+
+<div class="card arena-hero">
+<h2>🏟️ SFAI Prediction Arena</h2>
+<p class="small">Predict upcoming matches, challenge SFAI and compete on the global leaderboard.</p>
+<div class="arena-score-rules">
+<div><b>5 PTS</b><span>Exact score</span></div>
+<div><b>2 PTS</b><span>Correct result</span></div>
+<div><b>0 PTS</b><span>Incorrect result</span></div>
+</div>
+<p class="small">Free to play. Predictions lock automatically at kickoff. Results count only after a verified full-time score is found.</p>
+</div>
+
+<div class="card">
+<h3>PLAYER PROFILE</h3>
+{% if arena_profile %}
+<div class="arena-profile-line"><b>{{arena_profile.display_name}}</b><span class="arena-tag">PLAYER</span></div>
+<details class="arena-edit-profile">
+<summary>Change display name</summary>
+<form method="post" action="/arena/profile">
+<input type="hidden" name="csrf_token" value="{{arena_csrf}}">
+<label>Display name</label>
+<input name="display_name" maxlength="24" minlength="2" value="{{arena_profile.display_name}}" required>
+<button type="submit">UPDATE PROFILE</button>
+</form>
+</details>
+{% else %}
+<p class="small">Create a display name to enter the Arena. No password or payment is required.</p>
+<form method="post" action="/arena/profile">
+<input type="hidden" name="csrf_token" value="{{arena_csrf}}">
+<label>Choose your display name</label>
+<input name="display_name" maxlength="24" minlength="2" placeholder="Your football name" required>
+<button type="submit">JOIN THE ARENA</button>
+</form>
+{% endif %}
+</div>
+
+{% if arena_profile %}
+<div class="card">
+<h3>📊 MY PERFORMANCE DASHBOARD</h3>
+<p class="small">Your statistics update only after match results are verified.</p>
+<div class="arena-stats-grid">
+<div class="arena-stat"><b>{{arena_dashboard.points}}</b><span>Total Points</span></div>
+<div class="arena-stat"><b>{{arena_dashboard.accuracy}}%</b><span>Result Accuracy</span></div>
+<div class="arena-stat"><b>{{arena_dashboard.evaluated}}</b><span>Scored Picks</span></div>
+<div class="arena-stat"><b>{{arena_dashboard.correct}}</b><span>Correct Results</span></div>
+<div class="arena-stat"><b>{{arena_dashboard.exact}}</b><span>Exact Scores</span></div>
+<div class="arena-stat"><b>{{arena_dashboard.current_streak}}</b><span>Current Win Streak</span></div>
+<div class="arena-stat"><b>{{arena_dashboard.best_streak}}</b><span>Best Win Streak</span></div>
+<div class="arena-stat"><b>{{arena_dashboard.predictions}}</b><span>Total Predictions</span></div>
+<div class="arena-stat"><b>{{arena_dashboard.earned_achievements}}/{{arena_dashboard.achievements|length}}</b><span>Achievements</span></div>
+</div>
+<h3>📅 WEEKLY & MONTHLY PERFORMANCE</h3>
+<div class="arena-stats">
+<div class="arena-stat"><b>{{arena_dashboard.weekly.accuracy}}%</b><span>Weekly Accuracy</span></div>
+<div class="arena-stat"><b>{{arena_dashboard.weekly.points}}</b><span>Weekly Points</span></div>
+<div class="arena-stat"><b>{{arena_dashboard.monthly.accuracy}}%</b><span>Monthly Accuracy</span></div>
+<div class="arena-stat"><b>{{arena_dashboard.monthly.points}}</b><span>Monthly Points</span></div>
+</div>
+<h3>🏅 PLAYER ACHIEVEMENTS</h3>
+<div class="arena-achievements">
+{% for achievement in arena_dashboard.achievements %}
+<div class="arena-achievement {{'earned' if achievement.earned else 'locked'}}"><b>{{'🏆' if achievement.earned else '🔒'}} {{achievement.name}}</b>{{achievement.detail}}<small>{{'REWARD UNLOCKED' if achievement.earned else 'REWARD: BADGE'}}</small></div>
+{% endfor %}
+</div>
+</div>
+{% endif %}
+
+{% if arena_message %}<div class="notice">{{arena_message}}</div>{% endif %}
+{% if arena_error %}<div class="error">{{arena_error}}</div>{% endif %}
+
+<div class="card">
+<div class="arena-section-head"><h3>UPCOMING ARENA FIXTURES</h3><a href="/arena?refresh=1" class="arena-refresh">↻ Refresh</a></div>
+<p class="small">Choose the exact score you expect. You can edit your pick until kickoff.</p>
+{% if arena_fixtures %}
+{% for fixture in arena_fixtures %}
+<div class="arena-fixture">
+<div class="arena-fixture-meta"><span>{{fixture.league}}</span><span class="arena-kickoff" data-utc="{{fixture.date}}">{{fixture.date}}</span></div>
+<div class="arena-teams">
+<div class="arena-team">{% if fixture.home_logo %}<img src="{{fixture.home_logo}}" alt="" onerror="this.style.display='none'">{% endif %}<b>{{fixture.home}}</b></div>
+<span class="arena-vs">VS</span>
+<div class="arena-team away">{% if fixture.away_logo %}<img src="{{fixture.away_logo}}" alt="" onerror="this.style.display='none'">{% endif %}<b>{{fixture.away}}</b></div>
+</div>
+{% if arena_profile %}
+<form method="post" action="/arena/predict" class="arena-pick-form">
+<input type="hidden" name="csrf_token" value="{{arena_csrf}}">
+<input type="hidden" name="fixture_key" value="{{fixture.fixture_key}}">
+<div class="arena-score-fields">
+<label>{{fixture.home}} goals<input type="number" name="predicted_home" min="0" max="15" step="1" value="{{fixture.my_home if fixture.my_home is not none else ''}}" placeholder="0" required></label>
+<label>{{fixture.away}} goals<input type="number" name="predicted_away" min="0" max="15" step="1" value="{{fixture.my_away if fixture.my_away is not none else ''}}" placeholder="0" required></label>
+</div>
+<button type="submit">{{'UPDATE MY PICK' if fixture.my_home is not none else 'SAVE MY PREDICTION'}}</button>
+</form>
+{% else %}
+<p class="small">Join the Arena above to submit a prediction.</p>
+{% endif %}
+</div>
+{% endfor %}
+{% else %}
+<div class="fixture-empty">No upcoming Arena fixtures are available from the connected data providers right now. Please check again later.</div>
+{% endif %}
+</div>
+
+<div class="card">
+<h3>🌍 GLOBAL LEADERBOARD</h3>
+<p class="small">Ranked by verified points: 5 for an exact score and 2 for the correct 1X2 result.</p>
+{% if arena_leaderboard %}
+<div class="table-wrap"><table class="arena-table">
+<thead><tr><th>Rank</th><th>Player</th><th>Points</th><th>Accuracy</th><th>Correct</th><th>Exact</th><th>Scored</th></tr></thead>
+<tbody>
+{% for player in arena_leaderboard %}
+<tr{% if arena_profile and player.player_id == arena_player_id %} class="arena-me"{% endif %}>
+<td>{{loop.index}}</td><td>{{player.display_name}}</td><td><b>{{player.points}}</b></td><td>{{(player.correct / player.evaluated * 100)|round(1) if player.evaluated else 0}}%</td><td>{{player.correct}}</td><td>{{player.exact}}</td><td>{{player.evaluated}}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}<p class="small">The leaderboard will appear after players submit predictions and match results are verified.</p>{% endif %}
+</div>
+
+<div class="card">
+<h3>🤖 SFAI VS ARENA PLAYERS</h3>
+<p class="small">SFAI generates its independent score forecast after a player submits a pick. The AI forecast is hidden until kickoff so players cannot copy it before predictions lock.</p>
+<div class="row"><span>SFAI average points per scored match</span><b>{{arena_ai_comparison.ai.average_points if arena_ai_comparison.ai else 0}}</b></div>
+<div class="row"><span>SFAI result accuracy</span><b>{{arena_ai_comparison.ai.accuracy if arena_ai_comparison.ai else 0}}%</b></div>
+<div class="row"><span>Players average points per scored pick</span><b>{{arena_ai_comparison.users.average_points if arena_ai_comparison.users else 0}}</b></div>
+<div class="row"><span>Players result accuracy</span><b>{{arena_ai_comparison.users.accuracy if arena_ai_comparison.users else 0}}%</b></div>
+<div class="row"><span>Head-to-head status</span><b>{{arena_ai_comparison.leader}}</b></div>
+<div class="small">SFAI scored matches: {{arena_ai_comparison.ai.evaluated if arena_ai_comparison.ai else 0}} · Player picks scored: {{arena_ai_comparison.users.evaluated if arena_ai_comparison.users else 0}}</div>
+</div>
+
+<div class="card">
+<h3>🧠 SFAI PREDICTION INTELLIGENCE</h3>
+<p class="small">Performance is measured only against uniquely matched, verified full-time results. This tracker reports model performance; it does not silently change prediction weights.</p>
+<div class="arena-stats-grid">
+<div class="arena-stat"><b>{{arena_intelligence.accuracy}}%</b><span>Verified 1X2 Accuracy</span></div>
+<div class="arena-stat"><b>{{arena_intelligence.exact_accuracy}}%</b><span>Exact Score Accuracy</span></div>
+<div class="arena-stat"><b>{{arena_intelligence.recent_accuracy}}%</b><span>Last {{arena_intelligence.recent_count}} Accuracy</span></div>
+<div class="arena-stat"><b>{{arena_intelligence.evaluated}}</b><span>Verified AI Forecasts</span></div>
+</div>
+<div class="row"><span>Average goal error per team</span><b>{{arena_intelligence.mean_goal_error if arena_intelligence.mean_goal_error is not none else 'N/A'}}</b></div>
+<div class="row"><span>1X2 Brier score (lower is better)</span><b>{{arena_intelligence.brier_score if arena_intelligence.brier_score is not none else 'N/A'}}</b></div>
+<div class="row"><span>Tracking status</span><b>{{arena_intelligence.status}}</b></div>
+{% if arena_intelligence.confidence %}
+<h4>CONFIDENCE PERFORMANCE</h4>
+{% for item in arena_intelligence.confidence %}
+<div class="row"><span>{{item.label}} · {{item.count}} matches</span><b>{{item.accuracy}}%</b></div>
+{% endfor %}
+{% endif %}
+<p class="small">Market-by-market accuracy (corners, cards, shots, BTTS and totals) will only be shown when those markets have stored forecasts and verified settlement data. No missing data is treated as a correct pick.</p>
+</div>
+
+<div class="card">
+<h3>🏅 WEEKLY CHAMPIONS</h3>
+{% if arena_weekly_leaderboard %}
+<div class="table-wrap"><table class="arena-table"><thead><tr><th>Rank</th><th>Player</th><th>Points</th><th>Accuracy</th><th>Correct</th></tr></thead><tbody>
+{% for player in arena_weekly_leaderboard %}<tr><td>{{loop.index}}</td><td>{{player.display_name}}</td><td><b>{{player.points}}</b></td><td>{{(player.correct / player.evaluated * 100)|round(1) if player.evaluated else 0}}%</td><td>{{player.correct}}</td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}<p class="small">Weekly rankings will appear after players make predictions.</p>{% endif %}
+</div>
+
+<div class="card">
+<h3>👑 MONTHLY CHAMPIONS</h3>
+<p class="small">Current-month rankings include verified results only. Standings update as completed matches are confirmed.</p>
+{% if arena_monthly_champions %}
+<div class="arena-month-label">{{arena_month_label}}</div>
+<div class="table-wrap"><table class="arena-table"><thead><tr><th>Rank</th><th>Player</th><th>Points</th><th>Correct</th><th>Exact</th><th>Scored</th></tr></thead><tbody>
+{% for player in arena_monthly_champions %}
+<tr{% if arena_profile and player.player_id == arena_player_id %} class="arena-me"{% endif %}><td>{{loop.index}}</td><td>{{player.display_name}}</td><td><b>{{player.points}}</b></td><td>{{player.correct}}</td><td>{{player.exact}}</td><td>{{player.evaluated}}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}<p class="small">Monthly champions will appear after at least one Arena prediction receives a verified result this month.</p>{% endif %}
+</div>
+
+<div class="card">
+<h3>🔥 WINNING STREAKS</h3>
+<p class="small">Players are ranked by consecutive correct results from their latest verified matches.</p>
+{% if arena_streak_leaderboard %}
+<div class="table-wrap"><table class="arena-table"><thead><tr><th>Rank</th><th>Player</th><th>Current Streak</th></tr></thead><tbody>
+{% for player in arena_streak_leaderboard %}<tr{% if arena_profile and player.player_id == arena_player_id %} class="arena-me"{% endif %}><td>{{loop.index}}</td><td>{{player.display_name}}</td><td><b>{{player.streak}} wins</b></td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}<p class="small">Winning streaks will appear after verified results are recorded.</p>{% endif %}
+</div>
+
+<div class="card">
+<h3>MY PREDICTION RECORD</h3>
+{% if arena_predictions %}
+<div class="table-wrap"><table class="arena-table">
+<thead><tr><th>Match</th><th>Your pick</th><th>SFAI pick</th><th>Actual</th><th>Your status</th><th>Points</th></tr></thead>
+<tbody>
+{% for pick in arena_predictions %}
+<tr><td>{{pick.home_team}} vs {{pick.away_team}}</td><td>{{pick.predicted_home}} - {{pick.predicted_away}}</td><td>{% if pick.ai_visible %}{{pick.ai_home}} - {{pick.ai_away}}{% else %}Hidden until kickoff{% endif %}</td><td>{% if pick.evaluated %}{{pick.actual_home}} - {{pick.actual_away}}{% else %}—{% endif %}</td><td>{% if pick.evaluated %}{% if pick.exact_correct %}EXACT{% elif pick.result_correct %}CORRECT RESULT{% else %}MISSED{% endif %}{% else %}PENDING{% endif %}</td><td>{{pick.points}}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}<p class="small">Your submitted predictions will appear here.</p>{% endif %}
+</div>
+
+<div class="small arena-footnote">Arena profiles are anonymous and tied to this browser session. Clearing browser data or switching devices creates a separate player identity. Match results are scored only when a connected provider confirms the full-time score.</div>
+
 {% elif page == "accuracy" %}
 
 <div class="card">
@@ -1871,6 +2246,13 @@ async function loadFixtures(force){
         status.textContent=fixtureData.length ? (fixtureData.length+' matches found') : 'No fixtures available for this period. Try refreshing later.';
         renderFixtures();
     }catch(e){status.textContent='Unable to load fixtures right now. Please refresh.';document.getElementById('fixtureList').innerHTML='<div class="fixture-empty">'+safeFixtureText(e.message)+'</div>';}
+}
+
+function formatArenaKickoffs(){
+ document.querySelectorAll(".arena-kickoff[data-utc]").forEach(el=>{
+  const d=new Date(el.dataset.utc);
+  if(!Number.isNaN(d.getTime())) el.textContent=d.toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+ });
 }
 
 async function loadTeamDropdowns(){
@@ -2088,6 +2470,7 @@ async function analyticsHeartbeat(){
 document.addEventListener("DOMContentLoaded",()=>{
 
     loadTeamDropdowns();
+    formatArenaKickoffs();
 
     if(document.getElementById("liveMatches")){
         loadLiveScores();
@@ -2187,6 +2570,172 @@ def _team_text_key(value):
     value = (value or "").lower()
     value = re.sub(r"\b(fc|afc|cf|sc|club)\b", " ", value)
     return re.sub(r"[^a-z0-9]+", "", value)
+
+
+
+def _team_form_momentum(analysis):
+    """Convert completed-match form into a transparent descriptive score."""
+    if not analysis:
+        return {
+            "score": 50, "label": "INSUFFICIENT DATA",
+            "played": 0, "form": "", "points_per_game": None,
+            "goal_difference_per_match": None
+        }
+
+    played = int(analysis.get("played", 0) or 0)
+    if played < 1:
+        return {
+            "score": 50, "label": "INSUFFICIENT DATA",
+            "played": 0, "form": "", "points_per_game": None,
+            "goal_difference_per_match": None
+        }
+
+    ppg = float(analysis.get("points_per_game", 0) or 0)
+    gf = float(analysis.get("avg_gf", 0) or 0)
+    ga = float(analysis.get("avg_ga", 0) or 0)
+    gd = gf - ga
+
+    # A transparent descriptive index, not a probability or a prediction.
+    score = 50 + ((ppg - 1.0) * 15) + (gd * 8)
+    score = int(round(max(0, min(100, score))))
+    label = (
+        "STRONG MOMENTUM" if score >= 65 else
+        "POSITIVE MOMENTUM" if score >= 55 else
+        "NEUTRAL MOMENTUM" if score >= 45 else
+        "WEAK MOMENTUM" if score >= 35 else
+        "POOR MOMENTUM"
+    )
+    return {
+        "score": score, "label": label, "played": played,
+        "form": str(analysis.get("form", ""))[-5:],
+        "points_per_game": round(ppg, 2),
+        "goal_difference_per_match": round(gd, 2)
+    }
+
+
+NEWS_SOURCE_WEIGHTS = {
+    "BBC Sport": 0.95,
+    "Sky Sports": 0.90,
+    "The Guardian": 0.90,
+    "ESPN": 0.85,
+    "Sports Mole": 0.70
+}
+
+
+def get_match_intelligence(home_name, away_name, home_analysis=None,
+                           away_analysis=None, limit=10):
+    """Combine recent team form and relevant news without inventing team news.
+
+    News headlines are treated as reports, not confirmed facts. They do not
+    directly change the Poisson probabilities unless a verified structured
+    availability source is added in a future version.
+    """
+    now = time.time()
+    team_keys = {
+        "home": (home_name, _team_text_key(home_name)),
+        "away": (away_name, _team_text_key(away_name))
+    }
+    matched = []
+    seen_articles = set()
+
+    for article in fetch_news():
+        title = article.get("title", "")
+        description = article.get("description", "")
+        searchable = _team_text_key(title + " " + description)
+        hits = []
+        for side, (team_name, key) in team_keys.items():
+            if len(key) >= 5 and key in searchable:
+                hits.append(side)
+        if not hits:
+            continue
+
+        canonical = article.get("link") or title
+        if canonical in seen_articles:
+            continue
+        seen_articles.add(canonical)
+
+        item = dict(article)
+        item["categories"] = classify_match_news(article)
+        item["matched_teams"] = [
+            team_keys[side][0] for side in hits if team_keys[side][0]
+        ]
+        item["source_weight"] = NEWS_SOURCE_WEIGHTS.get(
+            item.get("source"), 0.60
+        )
+        age_hours = max(0, (now - float(item.get("timestamp", now))) / 3600)
+        item["age_hours"] = round(age_hours, 1)
+        item["freshness"] = (
+            "LAST 24 HOURS" if age_hours <= 24 else
+            "LAST 72 HOURS" if age_hours <= 72 else
+            "RECENT"
+        )
+        matched.append(item)
+
+    matched.sort(
+        key=lambda item: (
+            item.get("timestamp", 0),
+            item.get("source_weight", 0)
+        ),
+        reverse=True
+    )
+
+    category_sources = {}
+    for item in matched:
+        for category in item.get("categories", []):
+            category_sources.setdefault(category, set()).add(item.get("source", "Unknown"))
+
+    evidence_categories = []
+    for category, publishers in sorted(category_sources.items()):
+        evidence_categories.append({
+            "name": category,
+            "publishers": sorted(publishers),
+            "independent_sources": len(publishers),
+            "status": (
+                "MULTI-SOURCE REPORT" if len(publishers) >= 2
+                else "SINGLE-SOURCE REPORT"
+            )
+        })
+
+    home_momentum = _team_form_momentum(home_analysis)
+    away_momentum = _team_form_momentum(away_analysis)
+    if home_momentum["played"] and away_momentum["played"]:
+        momentum_edge = home_momentum["score"] - away_momentum["score"]
+        edge_label = (
+            home_name + " form edge" if momentum_edge >= 8 else
+            away_name + " form edge" if momentum_edge <= -8 else
+            "No clear recent-form edge"
+        )
+    else:
+        momentum_edge = None
+        edge_label = "Insufficient recent-form data to compare momentum"
+
+    sources = sorted(set(item.get("source", "Unknown") for item in matched))
+    return {
+        "available": bool(matched or home_momentum["played"] or away_momentum["played"]),
+        "home_form": home_momentum,
+        "away_form": away_momentum,
+        "momentum_edge": momentum_edge,
+        "momentum_summary": edge_label,
+        "news_count": len(matched),
+        "news_sources": sources,
+        "categories": evidence_categories,
+        "items": matched[:limit],
+        "evidence_quality": (
+            "BROADER COVERAGE" if len(sources) >= 3 else
+            "LIMITED COVERAGE" if sources else
+            "NO MATCH-SPECIFIC NEWS FOUND"
+        ),
+        "decision_note": (
+            "SFAI uses completed-match statistics for its numerical model. "
+            "News reports are displayed as evidence for review; unverified "
+            "headlines do not automatically change xG or probabilities."
+        ),
+        "disclaimer": (
+            "A news headline is not proof that a player is unavailable. "
+            "Confirm injuries, suspensions and starting lineups with official "
+            "club or competition announcements before kickoff."
+        )
+    }
 
 
 def get_sports_mole_match_context(home_name, away_name, limit=8):
@@ -2333,6 +2882,11 @@ def api_get(endpoint, params=None, retries=3):
     if not FD_TOKEN:
         return None, "API token is not configured."
 
+    cache_key = (str(endpoint), tuple(sorted((str(k), str(v)) for k, v in (params or {}).items())))
+    cached = FOOTBALL_API_CACHE.get(cache_key)
+    if cached and time.time() - cached.get("time", 0) < FOOTBALL_API_CACHE_SECONDS:
+        return cached.get("data"), None
+
     for attempt in range(retries):
 
         try:
@@ -2345,7 +2899,9 @@ def api_get(endpoint, params=None, retries=3):
             )
 
             if response.status_code == 200:
-                return response.json(), None
+                payload = response.json()
+                FOOTBALL_API_CACHE[cache_key] = {"time": time.time(), "data": payload}
+                return payload, None
 
             if response.status_code in (401, 403):
                 return None, "API token invalid or competition unavailable."
@@ -3771,6 +4327,247 @@ def calculate_prediction_confidence(prediction):
             "margin": round(margin, 4)}
 
 
+def _sfai_learning_brain():
+    """Summarize historical model performance without overfitting small samples."""
+    try:
+        evaluated = [x for x in load_history() if x.get("model_version") == "sfai-five-brain-v2"
+                     and x.get("evaluated")
+                     and x.get("actual_home") is not None
+                     and x.get("actual_away") is not None]
+    except Exception:
+        evaluated = []
+
+    scored = 0
+    brier = []
+    for item in evaluated:
+        try:
+            ah, aa = int(item["actual_home"]), int(item["actual_away"])
+            probs = [float(item.get("home_probability", 0)),
+                     float(item.get("draw_probability", 0)),
+                     float(item.get("away_probability", 0))]
+            if not all(0 <= v <= 1 for v in probs) or abs(sum(probs) - 1) > 0.08:
+                continue
+            predicted = max(range(3), key=lambda i: probs[i])
+            actual = 0 if ah > aa else 1 if ah == aa else 2
+            scored += int(predicted == actual)
+            target = [1.0 if actual == i else 0.0 for i in range(3)]
+            brier.append(sum((probs[i] - target[i]) ** 2 for i in range(3)) / 3)
+        except (TypeError, ValueError, KeyError):
+            continue
+
+    n = len(brier)
+    return {
+        "evaluated": n,
+        "accuracy": round(scored / n * 100, 1) if n else None,
+        "brier_score": round(sum(brier) / n, 4) if n else None,
+        "learning_status": "CALIBRATION REVIEW READY" if n >= 30 else "COLLECTING VERIFIED RESULTS",
+        "note": ("Historical results are monitored. Automatic probability recalibration is withheld until a larger, representative sample is available."
+                 if n < 30 else "Performance can now be reviewed by sample and confidence band; this metric does not guarantee future accuracy.")
+    }
+
+
+def _sfai_decision_brain(prediction):
+    """Rank supported markets by normalized confidence above a market-specific threshold.
+
+    This avoids selecting Over 1.5 merely because it often has the largest raw
+    probability. A market is selectable only when it clears its own threshold.
+    """
+    dc = prediction.get("double_chance") or {}
+    raw_candidates = [
+        ("Over 1.5 Goals", prediction.get("over15", 0), 0.80, "goals"),
+        ("Under 3.5 Goals", 1 - prediction.get("over35", 0), 0.74, "goals"),
+        ("Both Teams To Score — Yes", prediction.get("btts", 0), 0.70, "btts"),
+        ("Both Teams To Score — No", 1 - prediction.get("btts", 0), 0.70, "btts"),
+        ("Home Win", prediction.get("home", 0), 0.62, "result"),
+        ("Draw", prediction.get("draw", 0), 0.58, "result"),
+        ("Away Win", prediction.get("away", 0), 0.62, "result"),
+        ("Double Chance 1X", dc.get("1X", 0), 0.80, "double_chance"),
+        ("Double Chance X2", dc.get("X2", 0), 0.80, "double_chance"),
+    ]
+
+    candidates = []
+    for market, raw_probability, threshold, family in raw_candidates:
+        try:
+            probability = float(raw_probability)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(probability):
+            continue
+        probability = max(0.0, min(1.0, probability))
+        # Normalized headroom lets unlike markets compete fairly; raw probability
+        # alone systematically favors common high-probability markets like O1.5.
+        edge_score = ((probability - threshold) / (1.0 - threshold)) if probability >= threshold else -1.0
+        candidates.append({
+            "market": market,
+            "probability": probability,
+            "threshold": threshold,
+            "family": family,
+            "edge_score": edge_score,
+        })
+
+    eligible = [item for item in candidates if item["edge_score"] >= 0]
+    eligible.sort(key=lambda item: (item["edge_score"], item["probability"]), reverse=True)
+    candidates.sort(key=lambda item: (item["edge_score"], item["probability"]), reverse=True)
+
+    best = eligible[0] if eligible else (candidates[0] if candidates else {
+        "market": "No signal", "probability": 0.0, "threshold": 1.0, "edge_score": -1.0
+    })
+    confidence = (prediction.get("confidence") or {}).get("label", "LOW")
+    if eligible and confidence in ("HIGH", "MEDIUM"):
+        status, selection = "MODEL LEAN", best["market"]
+    else:
+        status, selection = "NO CLEAR EDGE", "No market passes SFAI's conservative evidence threshold"
+
+    return {
+        "status": status,
+        "selection": selection,
+        "probability": round(best["probability"] * 100, 1),
+        "threshold": round(best["threshold"] * 100, 1),
+        "edge_score": round(max(0.0, best["edge_score"]), 3),
+        "top_signals": [{
+            "market": item["market"],
+            "probability": round(item["probability"] * 100, 1),
+            "threshold": round(item["threshold"] * 100, 1),
+            "qualified": item["edge_score"] >= 0,
+        } for item in candidates[:4]],
+        "rule": "Markets are ranked by normalized probability headroom above market-specific thresholds, not raw probability alone. Over 1.5 is not a default pick; if no market qualifies, SFAI abstains. These are model probabilities, not guaranteed outcomes or bookmaker value estimates."
+    }
+
+
+def sfai_value_risk_engine(prediction, bookmaker_odds=None):
+    """Estimate model risk and optional odds value without inventing market prices.
+
+    bookmaker_odds is an optional mapping: {market_label: decimal_odds}.
+    Value is reported only when a valid user/provider odds quote is supplied.
+    """
+    candidates = [
+        ("Home Win", prediction.get("home", 0)),
+        ("Draw", prediction.get("draw", 0)),
+        ("Away Win", prediction.get("away", 0)),
+        ("Over 1.5 Goals", prediction.get("over15", 0)),
+        ("Under 1.5 Goals", prediction.get("under15", 0)),
+        ("Over 2.5 Goals", prediction.get("over25", 0)),
+        ("Under 2.5 Goals", prediction.get("under25", 0)),
+        ("Over 3.5 Goals", prediction.get("over35", 0)),
+        ("Under 3.5 Goals", prediction.get("under35", 0)),
+        ("BTTS Yes", prediction.get("btts", 0)),
+        ("BTTS No", prediction.get("btts_no", 0)),
+    ]
+    dc = prediction.get("double_chance") or {}
+    candidates.extend((name, dc.get(name, 0)) for name in ("1X", "12", "X2"))
+
+    confidence = prediction.get("confidence") or {}
+    quality = prediction.get("data_quality") or {}
+    samples = [int(prediction.get("home_played", 0) or 0),
+               int(prediction.get("away_played", 0) or 0)]
+    min_sample = min(samples) if samples else 0
+    source_count = len(set(prediction.get("data_sources") or []))
+    venue_used = bool((prediction.get("venue_analysis") or {}).get("home", {}).get("used_in_model")
+                      or (prediction.get("venue_analysis") or {}).get("away", {}).get("used_in_model"))
+
+    # Risk is an evidence-quality classification, not a claim about certainty.
+    risk_points = 55
+    risk_points -= min(25, min_sample * 1.25)
+    risk_points -= min(12, source_count * 4)
+    if venue_used:
+        risk_points -= 5
+    if str(confidence.get("label", "LOW")).upper() == "HIGH":
+        risk_points -= 8
+    elif str(confidence.get("label", "LOW")).upper() == "LOW":
+        risk_points += 12
+    if min_sample < 3:
+        risk_points += 15
+    risk_score = int(max(0, min(100, round(risk_points))))
+    risk_label = "HIGH" if risk_score >= 65 else "MEDIUM" if risk_score >= 35 else "LOW"
+
+    odds_map = bookmaker_odds if isinstance(bookmaker_odds, dict) else {}
+    market_rows = []
+    for market, raw_probability in candidates:
+        try:
+            probability = float(raw_probability)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(probability) or probability <= 0 or probability >= 1:
+            continue
+        fair_odds = 1.0 / probability
+        row = {"market": market, "model_probability": round(probability * 100, 2),
+               "fair_decimal_odds": round(fair_odds, 3), "quoted_decimal_odds": None,
+               "expected_value_percent": None, "value_status": "ODDS NOT PROVIDED"}
+        quote = odds_map.get(market)
+        try:
+            quote = float(quote)
+            if math.isfinite(quote) and quote > 1.0:
+                ev = (probability * quote - 1.0) * 100.0
+                row.update({"quoted_decimal_odds": round(quote, 3),
+                            "expected_value_percent": round(ev, 2),
+                            "value_status": "POSITIVE MODEL VALUE" if ev > 0 else "NO POSITIVE MODEL VALUE"})
+        except (TypeError, ValueError):
+            pass
+        market_rows.append(row)
+
+    market_rows.sort(key=lambda x: (x["expected_value_percent"] is not None,
+                                    x["expected_value_percent"] if x["expected_value_percent"] is not None else -999,
+                                    x["model_probability"]), reverse=True)
+    return {
+        "status": "ACTIVE",
+        "risk": {"label": risk_label, "score": risk_score,
+                 "basis": "Evidence-quality score using sample size, source diversity, venue evidence and SFAI confidence; not a guaranteed outcome-risk measure."},
+        "value_method": "Expected value = (model probability × quoted decimal odds − 1) × 100. Fair odds = 1 ÷ model probability.",
+        "odds_source": "No bookmaker odds are fetched or assumed. Supply a current quote before interpreting value.",
+        "markets": market_rows,
+        "best_value": next((x for x in market_rows if x["expected_value_percent"] is not None), None),
+        "decision": "NO VALUE DECISION — bookmaker odds not supplied" if not odds_map else "VALUE ESTIMATES AVAILABLE FOR VALID QUOTES",
+        "limitations": ["Model probabilities are estimates and may be miscalibrated.",
+                        "Odds may move; include bookmaker margin and quote timestamp when comparing.",
+                        "This tool does not guarantee profit or recommend staking amounts."]
+    }
+
+
+def build_sfai_brain(prediction, competition, home_name, away_name):
+    """Global, Smart, Learning and Decision layers; missing evidence stays explicit."""
+    home_form = prediction.get("home_analysis") or {}
+    away_form = prediction.get("away_analysis") or {}
+    source_names = sorted(set(prediction.get("data_sources") or []))
+    samples = [int(prediction.get("home_played", 0) or 0),
+               int(prediction.get("away_played", 0) or 0)]
+    min_sample = min(samples) if samples else 0
+    league_feed = OPENFOOTBALL_COMPETITIONS.get(competition)
+    coverage = "STRONGER" if min_sample >= 8 and len(source_names) >= 2 else (
+        "PARTIAL" if min_sample >= 5 or source_names else "LIMITED")
+
+    home_attack = float(home_form.get("avg_gf", prediction.get("home_xg", 0)) or 0)
+    away_defence = float(away_form.get("avg_ga", 0) or 0)
+    away_attack = float(away_form.get("avg_gf", prediction.get("away_xg", 0)) or 0)
+    home_defence = float(home_form.get("avg_ga", 0) or 0)
+    tactical_proxy = {
+        "available": bool(home_form and away_form),
+        "summary": (f"Recent scoring/defending profile: {home_name} attack {home_attack:.2f} goals per match vs {away_name} concession {away_defence:.2f}; "
+                    f"{away_name} attack {away_attack:.2f} vs {home_name} concession {home_defence:.2f}."
+                    if home_form and away_form else "Not enough recent team data for a statistical matchup comparison."),
+        "type": "Statistical matchup proxy; not a verified tactical formation report."
+    }
+
+    return {
+        "fast": {"status": "ACTIVE", "cache_seconds": FOOTBALL_API_CACHE_SECONDS,
+                 "note": "Successful API reads and provider feeds use short-lived caches to reduce repeat calls."},
+        "smart": {"status": "ACTIVE", "sources": source_names,
+                  "note": "Combines completed-match scoring, conceding, recent form, verified home/away splits when sample size allows, and the Poisson score grid."},
+        "global": {"status": coverage, "competition": COMPETITIONS.get(competition, competition),
+                   "league_feed": league_feed or "Provider-specific feed",
+                   "home_sample": samples[0], "away_sample": samples[1],
+                   "source_count": len(source_names),
+                   "note": "Coverage is measured from data actually returned for this match; league listing does not guarantee a complete history."},
+        "learning": _sfai_learning_brain(),
+        "decision": _sfai_decision_brain(prediction),
+        "context": {
+            "tactical_proxy": tactical_proxy,
+            "weather": {"status": "NOT VERIFIED", "note": "No reliable match-location forecast is connected to this prediction."},
+            "referee": {"status": "NOT VERIFIED", "note": "No confirmed referee assignment and referee statistics are available."},
+            "lineups": {"status": "NOT CONFIRMED", "note": "Starting lineups and player availability are not inferred from headlines."}
+        }
+    }
+
+
 def predict(
     home_id,
     away_id,
@@ -3786,12 +4583,16 @@ def predict(
     if is_local_team_id(home_id):
         home_fd, home_error = None, "No verified match history found from ESPN, OpenFootball, OpenLigaDB or FotMob."
     else:
-        home_fd, home_error = form_stats(home_id)
+        home_fd, home_error = form_stats(
+            home_id, team_name=home_name, competition=competition
+        )
 
     if is_local_team_id(away_id):
         away_fd, away_error = None, "No verified match history found from ESPN, OpenFootball, OpenLigaDB or FotMob."
     else:
-        away_fd, away_error = form_stats(away_id)
+        away_fd, away_error = form_stats(
+            away_id, team_name=away_name, competition=competition
+        )
 
     home_of = None
     away_of = None
@@ -3873,9 +4674,20 @@ def predict(
     home_analysis = team_recent_analysis(home_name, competition, 10) if home_name else None
     away_analysis = team_recent_analysis(away_name, competition, 10) if away_name else None
 
+    # Venue-specific evidence: the home club's recent home matches and the
+    # away club's recent away matches. Missing/short samples are never invented.
+    home_venue, home_venue_error = form_stats(
+        home_id, limit=10, venue="home", team_name=home_name, competition=competition
+    )
+    away_venue, away_venue_error = form_stats(
+        away_id, limit=10, venue="away", team_name=away_name, competition=competition
+    )
+    home_venue_used = bool(home_venue and int(home_venue.get("played", 0) or 0) >= 3)
+    away_venue_used = bool(away_venue and int(away_venue.get("played", 0) or 0) >= 3)
+
     data_sources = []
 
-    if home_fd or away_fd:
+    if (home_fd and not is_local_team_id(home_id)) or (away_fd and not is_local_team_id(away_id)):
         data_sources.append("Football-Data")
 
     if home_of or away_of:
@@ -3887,15 +4699,28 @@ def predict(
                 if source_name not in data_sources:
                     data_sources.append(source_name)
 
-    home_xg = max(
-        0.15,
-        ((home_gf + away_ga) / 2) * 1.12
-    )
+    # Smart Brain: blend season/provider baseline with the recent completed-match
+    # sample. Recent data receives 35% weight only when at least three matches exist.
+    if home_analysis and int(home_analysis.get("played", 0) or 0) >= 3:
+        home_gf = 0.65 * home_gf + 0.35 * float(home_analysis.get("avg_gf", home_gf) or home_gf)
+        home_ga = 0.65 * home_ga + 0.35 * float(home_analysis.get("avg_ga", home_ga) or home_ga)
+    if away_analysis and int(away_analysis.get("played", 0) or 0) >= 3:
+        away_gf = 0.65 * away_gf + 0.35 * float(away_analysis.get("avg_gf", away_gf) or away_gf)
+        away_ga = 0.65 * away_ga + 0.35 * float(away_analysis.get("avg_ga", away_ga) or away_ga)
 
-    away_xg = max(
-        0.15,
-        (away_gf + home_ga) / 2
-    )
+    # Venue splits receive a restrained 25% blend only with >=3 verified games.
+    # Overall form remains the fallback so small-league sparse samples stay usable.
+    if home_venue_used:
+        home_gf = 0.75 * home_gf + 0.25 * float(home_venue.get("avg_gf", home_gf) or home_gf)
+        home_ga = 0.75 * home_ga + 0.25 * float(home_venue.get("avg_ga", home_ga) or home_ga)
+    if away_venue_used:
+        away_gf = 0.75 * away_gf + 0.25 * float(away_venue.get("avg_gf", away_gf) or away_gf)
+        away_ga = 0.75 * away_ga + 0.25 * float(away_venue.get("avg_ga", away_ga) or away_ga)
+    if home_venue_used or away_venue_used:
+        data_sources.append("Verified home/away form split")
+
+    home_xg = max(0.15, ((home_gf + away_ga) / 2) * 1.12)
+    away_xg = max(0.15, (away_gf + home_ga) / 2)
 
     grid = [
         (
@@ -3967,7 +4792,31 @@ def predict(
         "data_sources": data_sources,
         "home_analysis": home_analysis,
         "away_analysis": away_analysis,
-        "sports_mole_context": get_sports_mole_match_context(home_name, away_name) if home_name and away_name else {"available": False, "items": [], "status": "Team names unavailable.", "disclaimer": ""}
+        "venue_analysis": {
+            "home": {"played": int((home_venue or {}).get("played", 0) or 0),
+                     "avg_gf": round(float((home_venue or {}).get("avg_gf", 0) or 0), 3),
+                     "avg_ga": round(float((home_venue or {}).get("avg_ga", 0) or 0), 3),
+                     "used_in_model": home_venue_used},
+            "away": {"played": int((away_venue or {}).get("played", 0) or 0),
+                     "avg_gf": round(float((away_venue or {}).get("avg_gf", 0) or 0), 3),
+                     "avg_ga": round(float((away_venue or {}).get("avg_ga", 0) or 0), 3),
+                     "used_in_model": away_venue_used},
+            "minimum_sample": 3,
+            "weight": 0.25,
+            "note": "Venue splits are blended only when at least three completed matches are available; otherwise overall form is retained."
+        },
+        "data_quality": {
+            "source_count": len(set(data_sources)),
+            "home_overall_matches": int((home_fd or home_of or {}).get("played", 0) or 0),
+            "away_overall_matches": int((away_fd or away_of or {}).get("played", 0) or 0),
+            "home_venue_matches": int((home_venue or {}).get("played", 0) or 0),
+            "away_venue_matches": int((away_venue or {}).get("played", 0) or 0),
+            "venue_split_applied": bool(home_venue_used or away_venue_used),
+            "limitations": ["Injuries, suspensions and confirmed lineups are not assumed unless independently verified.",
+                           "Corners, cards and shots remain provisional when event-level provider data is absent."]
+        },
+        "sports_mole_context": get_sports_mole_match_context(home_name, away_name) if home_name and away_name else {"available": False, "items": [], "status": "Team names unavailable.", "disclaimer": ""},
+        "intelligence": get_match_intelligence(home_name, away_name, home_analysis, away_analysis) if home_name and away_name else {"available": False, "items": [], "categories": [], "news_count": 0, "decision_note": "Team names unavailable.", "disclaimer": ""}
 
     }
 
@@ -4020,7 +4869,73 @@ def predict(
         "shots": {"label": "Total Shots", "mean": shot_mean, "basis": "League-neutral baseline estimate", "lines": {"Over 21.5": market_over_probability(shot_mean, 21.5), "Over 23.5": market_over_probability(shot_mean, 23.5), "Over 25.5": market_over_probability(shot_mean, 25.5)}}
     }
 
+    # --------------------------------------------------------
+    # UPDATE 35: MARKET INTELLIGENCE & PICK DIVERSIFICATION
+    # All probabilities below come from the same normalized score grid.
+    # No bookmaker odds or unverified event statistics are fabricated.
+    # --------------------------------------------------------
+    result["under15"] = sum(p for h, a, p in grid if h + a <= 1)
+    result["under25"] = sum(p for h, a, p in grid if h + a <= 2)
+    result["under35"] = sum(p for h, a, p in grid if h + a <= 3)
+    result["btts_no"] = 1.0 - p_btts
+    result["team_goals"] = {
+        "home_over05": sum(p for h, a, p in grid if h >= 1),
+        "home_over15": sum(p for h, a, p in grid if h >= 2),
+        "away_over05": sum(p for h, a, p in grid if a >= 1),
+        "away_over15": sum(p for h, a, p in grid if a >= 2)
+    }
+
+    # Candidate market list: rank by probability, but apply a minimum
+    # probability threshold and cap repeated market families to avoid
+    # returning only near-duplicate goal selections.
+    market_candidates = [
+        ("1X", result["double_chance"]["1X"], "Double Chance"),
+        ("12", result["double_chance"]["12"], "Double Chance"),
+        ("X2", result["double_chance"]["X2"], "Double Chance"),
+        ("Over 1.5 Goals", result["over15"], "Goals"),
+        ("Under 1.5 Goals", result["under15"], "Goals"),
+        ("Over 2.5 Goals", result["over25"], "Goals"),
+        ("Under 2.5 Goals", result["under25"], "Goals"),
+        ("Over 3.5 Goals", result["over35"], "Goals"),
+        ("Under 3.5 Goals", result["under35"], "Goals"),
+        ("BTTS Yes", p_btts, "BTTS"),
+        ("BTTS No", result["btts_no"], "BTTS"),
+        ("Home Win", p_home, "1X2"),
+        ("Draw", p_draw, "1X2"),
+        ("Away Win", p_away, "1X2"),
+        ("Home Team Over 0.5", result["team_goals"]["home_over05"], "Team Goals"),
+        ("Away Team Over 0.5", result["team_goals"]["away_over05"], "Team Goals")
+    ]
+    market_candidates.sort(key=lambda row: row[1], reverse=True)
+    selected_markets = []
+    used_families = set()
+    for market_name, probability, family in market_candidates:
+        if probability < 0.60 or family in used_families:
+            continue
+        selected_markets.append({
+            "market": market_name,
+            "probability": round(probability * 100, 1),
+            "family": family,
+            "confidence": "HIGH" if probability >= 0.75 else "MEDIUM",
+            "basis": "Poisson score-grid probability; not a guarantee or bookmaker value assessment."
+        })
+        used_families.add(family)
+        if len(selected_markets) >= 4:
+            break
+
+    result["market_intelligence"] = {
+        "status": "MODELLED",
+        "recommendations": selected_markets,
+        "minimum_probability": 60.0,
+        "method": "Ranked across result, double-chance, goals, BTTS and team-goal markets; at most one selection per market family.",
+        "warning": "If no market reaches 60%, no recommended pick is issued. Probabilities are model estimates, not guarantees."
+    }
+
     result["confidence"] = calculate_prediction_confidence(result)
+    result["value_risk"] = sfai_value_risk_engine(result)
+    result["sfai_brain"] = build_sfai_brain(
+        result, competition, home_name or "Home", away_name or "Away"
+    )
 
     return result, None
 
@@ -4101,7 +5016,7 @@ def save_prediction(comp, home, away, pred):
         "over35_probability": pred.get("over35"),
         "btts_probability": pred.get("btts"),
         "confidence": pred.get("confidence", {"label": "LOW", "score": 0}),
-        "model_version": "poisson-self-eval-v1",
+        "model_version": "sfai-five-brain-v2",
 
         "top_score": [
             pred["scores"][0][0],
@@ -4276,7 +5191,18 @@ def render(page, **kwargs):
         "exact": 0,
         "exact_rate": 0,
 
-        "pending": []
+        "pending": [],
+        "arena_profile": None,
+        "arena_fixtures": [],
+        "arena_leaderboard": [],
+        "arena_weekly_leaderboard": [],
+        "arena_ai_comparison": {"ai": {}, "users": {}, "leader": "COLLECTING RESULTS"},
+        "arena_intelligence": {"evaluated": 0, "accuracy": 0, "exact_accuracy": 0, "mean_goal_error": None, "brier_score": None, "recent_accuracy": 0, "recent_count": 0, "confidence": [], "status": "COLLECTING VERIFIED RESULTS"},
+        "arena_predictions": [],
+        "arena_message": "",
+        "arena_error": "",
+        "arena_csrf": "",
+        "arena_player_id": ""
 
     }
 
@@ -4962,6 +5888,8 @@ def _fetch_one_league_fixtures(item, start_date, end_date):
         response.raise_for_status()
         payload = response.json()
         matches = _parse_espn_fixture_events(payload, start_date, end_date, league_name)
+        for match in matches:
+            match["competition_code"] = code
         # ESPN sometimes returns an empty range response even when individual
         # match-day scoreboards contain fixtures. Retry each day when empty.
         if matches:
@@ -4980,7 +5908,10 @@ def _fetch_one_league_fixtures(item, start_date, end_date):
                 timeout=(3, 8)
             )
             if r.status_code == 200:
-                daily.extend(_parse_espn_fixture_events(r.json(), day, day, league_name))
+                day_matches = _parse_espn_fixture_events(r.json(), day, day, league_name)
+                for match in day_matches:
+                    match["competition_code"] = code
+                daily.extend(day_matches)
         except (requests.RequestException, ValueError) as day_exc:
             print("Fixture daily feed error:", league_slug, day, str(day_exc)[:100])
         day += timedelta(days=1)
@@ -5033,6 +5964,7 @@ def get_upcoming_fixtures(force=False):
                     matches.append({
                         "id": str(item.get("id") or ""), "date": utc_date,
                         "league": (item.get("competition") or {}).get("name") or COMPETITIONS.get(code, code),
+                        "competition_code": code,
                         "home": home.get("name"), "away": away.get("name"),
                         "home_logo": home.get("crest") or "", "away_logo": away.get("crest") or "",
                         "status": item.get("status") or "Scheduled", "state": "pre", "source": "Football-Data.org"
@@ -5066,6 +5998,771 @@ def fixtures_page():
 def api_fixtures():
     matches, sources = get_upcoming_fixtures(force=request.args.get("refresh") == "1")
     return jsonify({"matches": matches, "sources": sources, "count": len(matches)})
+
+
+# ============================================================
+# SFAI PREDICTION ARENA
+# ============================================================
+
+ARENA_RESULT_CHECKS = {}
+ARENA_RESULT_CHECK_SECONDS = 600
+ARENA_MAX_AUTO_CHECKS_PER_REQUEST = 6
+
+
+def arena_player_id():
+    """Signed Flask-session identity; one player profile per browser session."""
+    player_id = login_session.get("sfai_arena_player_id")
+    if not player_id:
+        player_id = uuid.uuid4().hex
+        login_session["sfai_arena_player_id"] = player_id
+    login_session.permanent = True
+    return player_id
+
+
+def arena_csrf_token():
+    token = login_session.get("sfai_arena_csrf")
+    if not token:
+        token = secrets.token_urlsafe(24)
+        login_session["sfai_arena_csrf"] = token
+    return token
+
+
+def arena_csrf_valid():
+    supplied = str(request.form.get("csrf_token", ""))
+    expected = str(login_session.get("sfai_arena_csrf", ""))
+    return bool(supplied and expected and hmac.compare_digest(supplied, expected))
+
+
+def arena_parse_kickoff(value):
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def arena_fixture_key(match):
+    code = str(match.get("competition_code") or match.get("league") or "UNKNOWN").upper()
+    kickoff = str(match.get("date") or "")[:16]
+    home = normalize_team_name(match.get("home", ""))
+    away = normalize_team_name(match.get("away", ""))
+    return "|".join((code, kickoff, home, away))
+
+
+def arena_available_fixtures(force=False):
+    matches, sources = get_upcoming_fixtures(force=force)
+    now = datetime.now(timezone.utc)
+    output, seen = [], set()
+    for raw in matches:
+        match = dict(raw)
+        kickoff = arena_parse_kickoff(match.get("date"))
+        if not kickoff or kickoff <= now:
+            continue
+        if str(match.get("state", "pre")).lower() not in ("pre", "scheduled", "not started", ""):
+            continue
+        key = arena_fixture_key(match)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        match["fixture_key"] = key
+        match["competition_code"] = str(match.get("competition_code") or "")
+        match["my_home"] = None
+        match["my_away"] = None
+        output.append(match)
+    output.sort(key=lambda item: item.get("date", ""))
+    return output, sources
+
+
+def arena_ensure_ai_prediction(match, competition_code):
+    """Create one independent SFAI forecast per Arena fixture, if data allows."""
+    fixture_key = arena_fixture_key(match)
+    connection = analytics_db()
+    try:
+        existing = connection.execute(
+            "SELECT fixture_key FROM arena_ai_predictions WHERE fixture_key=?",
+            (fixture_key,)
+        ).fetchone()
+        if existing:
+            return True
+    finally:
+        connection.close()
+
+    teams, team_error = teams_for(competition_code)
+    if not teams:
+        print("Arena AI team directory unavailable:", competition_code, team_error)
+        return False
+
+    home_key = normalize_team_name(match.get("home", ""))
+    away_key = normalize_team_name(match.get("away", ""))
+    home_team = next((team for team in teams if normalize_team_name(team.get("name", "")) == home_key), None)
+    away_team = next((team for team in teams if normalize_team_name(team.get("name", "")) == away_key), None)
+    if not home_team or not away_team:
+        print("Arena AI exact team match unavailable:", match.get("home"), match.get("away"))
+        return False
+
+    ai_prediction, error = predict(
+        home_team.get("id"), away_team.get("id"), competition_code,
+        match.get("home"), match.get("away")
+    )
+    if not ai_prediction:
+        print("Arena AI forecast unavailable:", competition_code, error)
+        return False
+
+    top_score = ai_prediction.get("scores", [])
+    if not top_score:
+        return False
+    now = datetime.now(timezone.utc).isoformat()
+    connection = analytics_db()
+    try:
+        connection.execute("""
+            INSERT OR IGNORE INTO arena_ai_predictions(
+                fixture_key, competition_code, home_team, away_team,
+                predicted_home, predicted_away, home_probability, draw_probability,
+                away_probability, confidence, model_version, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            fixture_key, competition_code, match.get("home", ""), match.get("away", ""),
+            int(top_score[0][0]), int(top_score[0][1]),
+            float(ai_prediction.get("home", 0)), float(ai_prediction.get("draw", 0)),
+            float(ai_prediction.get("away", 0)),
+            str((ai_prediction.get("confidence") or {}).get("label", "LOW")),
+            "SFAI-Update26-Arena-v1", now, now
+        ))
+        connection.commit()
+        return True
+    finally:
+        connection.close()
+
+
+def arena_get_profile(player_id):
+    connection = analytics_db()
+    try:
+        row = connection.execute(
+            "SELECT player_id, display_name FROM arena_profiles WHERE player_id=?",
+            (player_id,)
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        connection.close()
+
+
+def arena_get_leaderboard(limit=25, since=None):
+    """Rank players using verified results only; period filters use match kickoff."""
+    connection = analytics_db()
+    try:
+        where_parts = ["p.evaluated=1"]
+        params = []
+        if since:
+            where_parts.append("p.kickoff_utc>=?")
+            params.append(since)
+        params.append(int(limit))
+        where_sql = "WHERE " + " AND ".join(where_parts)
+        rows = connection.execute("""
+            SELECT p.player_id,
+                   (SELECT q.display_name FROM arena_predictions q
+                    WHERE q.player_id=p.player_id
+                    ORDER BY q.updated_at DESC LIMIT 1) AS display_name,
+                   COALESCE(SUM(p.points),0) AS points,
+                   COUNT(*) AS predictions,
+                   COUNT(*) AS evaluated,
+                   COALESCE(SUM(p.result_correct),0) AS correct,
+                   COALESCE(SUM(p.exact_correct),0) AS exact
+            FROM arena_predictions p
+            {where_sql}
+            GROUP BY p.player_id
+            ORDER BY points DESC, exact DESC, correct DESC,
+                     evaluated DESC, display_name COLLATE NOCASE ASC
+            LIMIT ?
+        """.format(where_sql=where_sql), tuple(params)).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        connection.close()
+
+
+
+def arena_get_player_dashboard(player_id, weekly_rank=None):
+    """Personal stats and streaks calculated only from provider-verified results."""
+    connection = analytics_db()
+    try:
+        rows = connection.execute("""
+            SELECT result_correct, exact_correct, points, kickoff_utc, updated_at
+            FROM arena_predictions
+            WHERE player_id=? AND evaluated=1
+            ORDER BY kickoff_utc ASC, id ASC
+        """, (player_id,)).fetchall()
+        total_predictions = connection.execute(
+            "SELECT COUNT(*) FROM arena_predictions WHERE player_id=?", (player_id,)
+        ).fetchone()[0]
+    finally:
+        connection.close()
+
+    evaluated = len(rows)
+    correct = sum(int(row["result_correct"] or 0) for row in rows)
+    exact = sum(int(row["exact_correct"] or 0) for row in rows)
+    points = sum(int(row["points"] or 0) for row in rows)
+    best_streak = current_streak = run = 0
+    for row in rows:
+        if int(row["result_correct"] or 0):
+            run += 1
+            best_streak = max(best_streak, run)
+        else:
+            run = 0
+    for row in reversed(rows):
+        if int(row["result_correct"] or 0):
+            current_streak += 1
+        else:
+            break
+
+    now_utc = datetime.now(timezone.utc)
+    week_start = (now_utc - timedelta(days=now_utc.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0).isoformat()
+    month_start = now_utc.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+    weekly_rows = [row for row in rows if (row["kickoff_utc"] or "") >= week_start]
+    monthly_rows = [row for row in rows if (row["kickoff_utc"] or "") >= month_start]
+
+    def period_stats(period_rows):
+        count = len(period_rows)
+        wins = sum(int(item["result_correct"] or 0) for item in period_rows)
+        return {
+            "evaluated": count,
+            "correct": wins,
+            "points": sum(int(item["points"] or 0) for item in period_rows),
+            "accuracy": round(wins / count * 100, 1) if count else 0
+        }
+
+    weekly = period_stats(weekly_rows)
+    monthly = period_stats(monthly_rows)
+
+    achievements = [
+        {"name": "First Prediction", "detail": "Submit your first Arena pick.", "earned": total_predictions >= 1},
+        {"name": "First Win", "detail": "Get your first correct 1X2 result.", "earned": correct >= 1},
+        {"name": "Hat-trick", "detail": "Record 3 correct results.", "earned": correct >= 3},
+        {"name": "Hot Streak", "detail": "Get 3 correct results in a row.", "earned": best_streak >= 3},
+        {"name": "Unstoppable", "detail": "Get 5 correct results in a row.", "earned": best_streak >= 5},
+        {"name": "Exact Master", "detail": "Predict one exact score.", "earned": exact >= 1},
+        {"name": "Perfect Ten", "detail": "Have 10 predictions scored.", "earned": evaluated >= 10},
+        {"name": "Century Club", "detail": "Earn 100 verified Arena points.", "earned": points >= 100},
+        {"name": "Accuracy Master", "detail": "Reach at least 70% result accuracy across 10 scored picks.", "earned": evaluated >= 10 and (correct / evaluated * 100) >= 70},
+        {"name": "Elite Predictor", "detail": "Reach at least 65% result accuracy across 25 scored picks.", "earned": evaluated >= 25 and (correct / evaluated * 100) >= 65},
+        {"name": "Weekly Champion", "detail": "Finish #1 on the verified weekly leaderboard.", "earned": weekly_rank == 1},
+    ]
+    return {
+        "predictions": int(total_predictions), "evaluated": evaluated,
+        "correct": correct, "exact": exact, "points": points,
+        "accuracy": round(correct / evaluated * 100, 1) if evaluated else 0,
+        "current_streak": current_streak, "best_streak": best_streak,
+        "weekly": weekly, "monthly": monthly,
+        "achievements": achievements,
+        "earned_achievements": sum(1 for item in achievements if item["earned"]),
+    }
+
+
+def arena_get_monthly_champions(limit=10):
+    """Current-month standings based only on predictions with verified scores."""
+    now = datetime.now(timezone.utc)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+    connection = analytics_db()
+    try:
+        rows = connection.execute("""
+            SELECT p.player_id,
+                   (SELECT q.display_name FROM arena_predictions q
+                    WHERE q.player_id=p.player_id
+                    ORDER BY q.updated_at DESC LIMIT 1) AS display_name,
+                   COALESCE(SUM(p.points),0) AS points,
+                   COUNT(*) AS evaluated,
+                   COALESCE(SUM(p.result_correct),0) AS correct,
+                   COALESCE(SUM(p.exact_correct),0) AS exact
+            FROM arena_predictions p
+            WHERE p.evaluated=1 AND p.kickoff_utc>=?
+            GROUP BY p.player_id
+            ORDER BY points DESC, exact DESC, correct DESC, evaluated DESC
+            LIMIT ?
+        """, (month_start, int(limit))).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        connection.close()
+
+
+
+def arena_get_streak_leaderboard(limit=10):
+    """Rank players by their current consecutive correct-result streak."""
+    connection = analytics_db()
+    try:
+        players = connection.execute("""
+            SELECT p.player_id,
+                   (SELECT q.display_name FROM arena_predictions q
+                    WHERE q.player_id=p.player_id
+                    ORDER BY q.updated_at DESC LIMIT 1) AS display_name
+            FROM arena_predictions p
+            WHERE p.evaluated=1
+            GROUP BY p.player_id
+        """).fetchall()
+        output = []
+        for player in players:
+            results = connection.execute("""
+                SELECT result_correct FROM arena_predictions
+                WHERE player_id=? AND evaluated=1
+                ORDER BY updated_at DESC, id DESC
+            """, (player["player_id"],)).fetchall()
+            streak = 0
+            for result in results:
+                if int(result["result_correct"] or 0):
+                    streak += 1
+                else:
+                    break
+            if streak:
+                output.append({"player_id": player["player_id"],
+                               "display_name": player["display_name"] or "Player",
+                               "streak": streak})
+        output.sort(key=lambda item: (-item["streak"], item["display_name"].lower()))
+        return output[:int(limit)]
+    finally:
+        connection.close()
+
+
+def arena_get_ai_comparison():
+    connection = analytics_db()
+    try:
+        ai = connection.execute("""
+            SELECT COUNT(*) AS evaluated, COALESCE(SUM(points),0) AS points,
+                   COALESCE(SUM(result_correct),0) AS correct,
+                   COALESCE(SUM(exact_correct),0) AS exact
+            FROM arena_ai_predictions WHERE evaluated=1
+        """).fetchone()
+        users = connection.execute("""
+            SELECT COUNT(*) AS evaluated, COALESCE(SUM(points),0) AS points,
+                   COALESCE(SUM(result_correct),0) AS correct,
+                   COALESCE(SUM(exact_correct),0) AS exact
+            FROM arena_predictions WHERE evaluated=1
+        """).fetchone()
+        ai_data, user_data = dict(ai), dict(users)
+        ai_data["average_points"] = round(ai_data["points"] / ai_data["evaluated"], 2) if ai_data["evaluated"] else 0
+        user_data["average_points"] = round(user_data["points"] / user_data["evaluated"], 2) if user_data["evaluated"] else 0
+        ai_data["accuracy"] = round(ai_data["correct"] / ai_data["evaluated"] * 100, 1) if ai_data["evaluated"] else 0
+        user_data["accuracy"] = round(user_data["correct"] / user_data["evaluated"] * 100, 1) if user_data["evaluated"] else 0
+        if not ai_data["evaluated"] or not user_data["evaluated"]:
+            leader = "COLLECTING RESULTS"
+        elif ai_data["average_points"] > user_data["average_points"]:
+            leader = "SFAI CURRENTLY LEADS"
+        elif ai_data["average_points"] < user_data["average_points"]:
+            leader = "ARENA PLAYERS CURRENTLY LEAD"
+        else:
+            leader = "CURRENTLY LEVEL"
+        return {"ai": ai_data, "users": user_data, "leader": leader}
+    finally:
+        connection.close()
+
+
+def arena_get_player_predictions(player_id, limit=30):
+    connection = analytics_db()
+    try:
+        rows = connection.execute("""
+            SELECT p.fixture_key, p.competition_name, p.home_team, p.away_team,
+                   p.predicted_home, p.predicted_away, p.actual_home, p.actual_away,
+                   p.evaluated, p.result_correct, p.exact_correct, p.points,
+                   p.kickoff_utc, p.created_at,
+                   ai.predicted_home AS ai_home, ai.predicted_away AS ai_away,
+                   ai.evaluated AS ai_evaluated, ai.points AS ai_points
+            FROM arena_predictions p
+            LEFT JOIN arena_ai_predictions ai ON ai.fixture_key=p.fixture_key
+            WHERE p.player_id=?
+            ORDER BY p.kickoff_utc DESC
+            LIMIT ?
+        """, (player_id, int(limit))).fetchall()
+        output = [dict(row) for row in rows]
+        now = datetime.now(timezone.utc)
+        for item in output:
+            kickoff = arena_parse_kickoff(item.get("kickoff_utc"))
+            item["ai_visible"] = bool(kickoff and kickoff <= now and item.get("ai_home") is not None)
+        return output
+    finally:
+        connection.close()
+
+
+def arena_evaluate_due_predictions(force=False):
+    """Score only fixtures with a unique, provider-verified full-time result."""
+    now = datetime.now(timezone.utc)
+    cutoff = (now - timedelta(minutes=110)).isoformat()
+    connection = analytics_db()
+    try:
+        rows = connection.execute("""
+            SELECT * FROM arena_predictions
+            WHERE evaluated=0 AND kickoff_utc<=?
+            ORDER BY kickoff_utc ASC LIMIT 40
+        """, (cutoff,)).fetchall()
+        due = [dict(row) for row in rows]
+    finally:
+        connection.close()
+
+    updated = 0
+    checked = 0
+    for item in due:
+        fixture_key = item.get("fixture_key", "")
+        last_check = ARENA_RESULT_CHECKS.get(fixture_key, 0)
+        if not force and time.time() - last_check < ARENA_RESULT_CHECK_SECONDS:
+            continue
+        if checked >= ARENA_MAX_AUTO_CHECKS_PER_REQUEST:
+            break
+        checked += 1
+        ARENA_RESULT_CHECKS[fixture_key] = time.time()
+
+        try:
+            # Adapt Arena database field names to the existing verified-results helper.
+            result_query_item = dict(item)
+            result_query_item["competition"] = item.get("competition_code", "")
+            result_query_item["home"] = item.get("home_team", "")
+            result_query_item["away"] = item.get("away_team", "")
+            result_rows = get_verified_results_for_prediction(result_query_item)
+        except Exception as exc:
+            print("Arena result verification error:", str(exc)[:160])
+            continue
+
+        target_home = normalize_team_name(item.get("home_team", ""))
+        target_away = normalize_team_name(item.get("away_team", ""))
+        kickoff = arena_parse_kickoff(item.get("kickoff_utc"))
+        candidates = []
+        for result in result_rows or []:
+            if normalize_team_name(result.get("team1", "")) != target_home:
+                continue
+            if normalize_team_name(result.get("team2", "")) != target_away:
+                continue
+            result_date = str(result.get("date", ""))[:10]
+            if kickoff and result_date and result_date < kickoff.date().isoformat():
+                continue
+            score = (result.get("score") or {}).get("ft", [])
+            if not isinstance(score, (list, tuple)) or len(score) != 2:
+                continue
+            try:
+                actual_home, actual_away = int(score[0]), int(score[1])
+            except (TypeError, ValueError):
+                continue
+            candidates.append((result, actual_home, actual_away))
+
+        if len(candidates) != 1:
+            continue
+
+        result, actual_home, actual_away = candidates[0]
+        predicted_home = int(item.get("predicted_home", 0))
+        predicted_away = int(item.get("predicted_away", 0))
+        predicted_outcome = 1 if predicted_home > predicted_away else 0 if predicted_home == predicted_away else -1
+        actual_outcome = 1 if actual_home > actual_away else 0 if actual_home == actual_away else -1
+        exact_correct = int(predicted_home == actual_home and predicted_away == actual_away)
+        result_correct = int(predicted_outcome == actual_outcome)
+        points = 5 if exact_correct else 2 if result_correct else 0
+
+        connection = analytics_db()
+        try:
+            cursor = connection.execute("""
+                UPDATE arena_predictions
+                SET actual_home=?, actual_away=?, evaluated=1,
+                    result_correct=?, exact_correct=?, points=?, evaluation_source=?,
+                    updated_at=?
+                WHERE fixture_key=? AND player_id=? AND evaluated=0
+            """, (
+                actual_home, actual_away, result_correct, exact_correct, points,
+                str(result.get("source") or "Verified results provider")[:80],
+                datetime.now(timezone.utc).isoformat(), fixture_key, item["player_id"]
+            ))
+            connection.commit()
+            updated += cursor.rowcount
+        finally:
+            connection.close()
+
+        # Score the SFAI's previously stored forecast against the same verified result.
+        ai_connection = analytics_db()
+        try:
+            ai_row = ai_connection.execute(
+                "SELECT predicted_home, predicted_away FROM arena_ai_predictions WHERE fixture_key=? AND evaluated=0",
+                (fixture_key,)
+            ).fetchone()
+            if ai_row:
+                ai_home, ai_away = int(ai_row["predicted_home"]), int(ai_row["predicted_away"])
+                ai_outcome = 1 if ai_home > ai_away else 0 if ai_home == ai_away else -1
+                ai_exact = int(ai_home == actual_home and ai_away == actual_away)
+                ai_correct = int(ai_outcome == actual_outcome)
+                ai_points = 5 if ai_exact else 2 if ai_correct else 0
+                ai_connection.execute("""
+                    UPDATE arena_ai_predictions
+                    SET actual_home=?, actual_away=?, evaluated=1, result_correct=?,
+                        exact_correct=?, points=?, evaluation_source=?, updated_at=?
+                    WHERE fixture_key=? AND evaluated=0
+                """, (actual_home, actual_away, ai_correct, ai_exact, ai_points,
+                      str(result.get("source") or "Verified results provider")[:80],
+                      datetime.now(timezone.utc).isoformat(), fixture_key))
+                ai_connection.commit()
+        finally:
+            ai_connection.close()
+
+    return updated
+
+
+
+def arena_get_intelligence_report():
+    """Evaluate stored SFAI forecasts using verified full-time results only."""
+    connection = analytics_db()
+    try:
+        rows = connection.execute("""
+            SELECT predicted_home, predicted_away, actual_home, actual_away,
+                   result_correct, exact_correct, points, home_probability,
+                   draw_probability, away_probability, confidence, updated_at
+            FROM arena_ai_predictions
+            WHERE evaluated=1 AND actual_home IS NOT NULL AND actual_away IS NOT NULL
+            ORDER BY updated_at DESC
+        """).fetchall()
+    finally:
+        connection.close()
+
+    total = len(rows)
+    if not total:
+        return {
+            "evaluated": 0, "accuracy": 0, "exact_accuracy": 0,
+            "mean_goal_error": None, "brier_score": None,
+            "recent_accuracy": 0, "recent_count": 0,
+            "confidence": [], "status": "COLLECTING VERIFIED RESULTS"
+        }
+
+    correct = sum(int(row["result_correct"] or 0) for row in rows)
+    exact = sum(int(row["exact_correct"] or 0) for row in rows)
+    goal_errors = []
+    brier_values = []
+    confidence_bins = {}
+    for row in rows:
+        ph, pa = row["predicted_home"], row["predicted_away"]
+        ah, aa = row["actual_home"], row["actual_away"]
+        if None not in (ph, pa, ah, aa):
+            goal_errors.append((abs(int(ph)-int(ah)) + abs(int(pa)-int(aa))) / 2)
+        probs = [row["home_probability"], row["draw_probability"], row["away_probability"]]
+        if all(value is not None for value in probs):
+            probs = [float(value) for value in probs]
+            if max(probs) > 1:
+                probs = [value / 100.0 for value in probs]
+            if all(0 <= value <= 1 for value in probs) and sum(probs) > 0:
+                total_prob = sum(probs)
+                probs = [value / total_prob for value in probs]
+                actual = [1, 0, 0] if ah > aa else [0, 1, 0] if ah == aa else [0, 0, 1]
+                brier_values.append(sum((p-y)**2 for p, y in zip(probs, actual)))
+        label = str(row["confidence"] or "UNKNOWN").upper()
+        bucket = confidence_bins.setdefault(label, {"label": label, "count": 0, "correct": 0})
+        bucket["count"] += 1
+        bucket["correct"] += int(row["result_correct"] or 0)
+
+    recent = rows[:10]
+    recent_correct = sum(int(row["result_correct"] or 0) for row in recent)
+    confidence = []
+    for item in confidence_bins.values():
+        item["accuracy"] = round(item["correct"] / item["count"] * 100, 1)
+        confidence.append(item)
+    confidence.sort(key=lambda item: item["label"])
+    return {
+        "evaluated": total,
+        "accuracy": round(correct / total * 100, 1),
+        "exact_accuracy": round(exact / total * 100, 1),
+        "mean_goal_error": round(sum(goal_errors) / len(goal_errors), 2) if goal_errors else None,
+        "brier_score": round(sum(brier_values) / len(brier_values), 4) if brier_values else None,
+        "recent_accuracy": round(recent_correct / len(recent) * 100, 1),
+        "recent_count": len(recent),
+        "confidence": confidence,
+        "status": "EARLY SAMPLE" if total < 20 else "TRACKING ACTIVE"
+    }
+
+def arena_render(message="", error="", force=False):
+    player_id = arena_player_id()
+    profile = arena_get_profile(player_id)
+    token = arena_csrf_token()
+    try:
+        arena_evaluate_due_predictions(force=force)
+    except Exception as exc:
+        print("Arena evaluation skipped:", str(exc)[:140])
+    fixtures, sources = arena_available_fixtures(force=force)
+    connection = analytics_db()
+    try:
+        saved = connection.execute(
+            "SELECT fixture_key, predicted_home, predicted_away FROM arena_predictions WHERE player_id=? AND evaluated=0",
+            (player_id,)
+        ).fetchall()
+        saved_map = {row["fixture_key"]: (row["predicted_home"], row["predicted_away"]) for row in saved}
+    finally:
+        connection.close()
+    for fixture in fixtures:
+        existing = saved_map.get(fixture["fixture_key"])
+        if existing:
+            fixture["my_home"], fixture["my_away"] = existing
+    ai_connection = analytics_db()
+    try:
+        ai_rows = ai_connection.execute(
+            "SELECT fixture_key, predicted_home, predicted_away FROM arena_ai_predictions"
+        ).fetchall()
+        ai_map = {row["fixture_key"]: (row["predicted_home"], row["predicted_away"]) for row in ai_rows}
+    finally:
+        ai_connection.close()
+    for fixture in fixtures:
+        ai_pick = ai_map.get(fixture["fixture_key"])
+        kickoff = arena_parse_kickoff(fixture.get("date"))
+        fixture["ai_visible"] = bool(ai_pick and kickoff and kickoff <= datetime.now(timezone.utc))
+        fixture["ai_home"] = ai_pick[0] if fixture["ai_visible"] else None
+        fixture["ai_away"] = ai_pick[1] if fixture["ai_visible"] else None
+    weekly_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    weekly_start = (weekly_start - timedelta(days=weekly_start.weekday())).isoformat()
+    weekly_board = arena_get_leaderboard(limit=10, since=weekly_start)
+    weekly_rank = next((rank for rank, player in enumerate(weekly_board, 1)
+                        if player.get("player_id") == player_id), None)
+    player_dashboard = arena_get_player_dashboard(player_id, weekly_rank=weekly_rank)
+    return render(
+        "arena",
+        arena_profile=profile,
+        arena_csrf=token,
+        arena_player_id=player_id,
+        arena_fixtures=fixtures[:40],
+        arena_leaderboard=arena_get_leaderboard(),
+        arena_weekly_leaderboard=weekly_board,
+        arena_monthly_champions=arena_get_monthly_champions(),
+        arena_streak_leaderboard=arena_get_streak_leaderboard(),
+        arena_month_label=datetime.now(timezone.utc).strftime("%B %Y"),
+        arena_dashboard=player_dashboard,
+        arena_ai_comparison=arena_get_ai_comparison(),
+        arena_intelligence=arena_get_intelligence_report(),
+        arena_predictions=arena_get_player_predictions(player_id),
+        arena_message=message,
+        arena_error=error,
+        arena_sources=sources
+    )
+
+
+@app.route("/arena", methods=["GET"])
+def arena_home():
+    force = request.args.get("refresh") == "1"
+    message = ("Arena data refreshed." if force else
+               "Arena profile saved." if request.args.get("profile") == "1" else
+               "Prediction saved. Your pick is now locked at kickoff." if request.args.get("saved") == "1" else "")
+    return arena_render(message=message, force=force)
+
+
+@app.route("/arena/profile", methods=["POST"])
+def arena_save_profile():
+    if not arena_csrf_valid():
+        return arena_render(error="Security token expired. Refresh the Arena page and try again."), 400
+    player_id = arena_player_id()
+    display_name = re.sub(r"[\x00-\x1f\x7f<>]", "", request.form.get("display_name", "")).strip()
+    display_name = re.sub(r"\s+", " ", display_name)[:24]
+    if len(display_name) < 2:
+        return arena_render(error="Display name must contain at least 2 characters."), 400
+    now = datetime.now(timezone.utc).isoformat()
+    connection = analytics_db()
+    try:
+        connection.execute("""
+            INSERT INTO arena_profiles(player_id, display_name, created_at, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(player_id) DO UPDATE SET
+                display_name=excluded.display_name, updated_at=excluded.updated_at
+        """, (player_id, display_name, now, now))
+        connection.execute(
+            "UPDATE arena_predictions SET display_name=?, updated_at=? WHERE player_id=?",
+            (display_name, now, player_id)
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    return redirect(url_for("arena_home", profile="1"))
+
+
+@app.route("/arena/predict", methods=["POST"])
+def arena_submit_prediction():
+    if not arena_csrf_valid():
+        return arena_render(error="Security token expired. Refresh the Arena page and try again."), 400
+    player_id = arena_player_id()
+    profile = arena_get_profile(player_id)
+    if not profile:
+        return arena_render(error="Create your Arena profile before submitting a prediction."), 400
+
+    fixture_key = str(request.form.get("fixture_key", ""))[:350]
+    try:
+        predicted_home = int(request.form.get("predicted_home", ""))
+        predicted_away = int(request.form.get("predicted_away", ""))
+    except (TypeError, ValueError):
+        return arena_render(error="Enter a valid whole-number score for both teams."), 400
+    if not fixture_key or not (0 <= predicted_home <= 15 and 0 <= predicted_away <= 15):
+        return arena_render(error="Predicted goals must be whole numbers from 0 to 15."), 400
+
+    # Revalidate against the current provider fixture list; never trust posted team names.
+    fixtures, _ = get_upcoming_fixtures(force=False)
+    selected = next((dict(match) for match in fixtures if arena_fixture_key(match) == fixture_key), None)
+    if not selected:
+        return arena_render(error="This fixture is no longer available. Refresh the Arena and select a current match."), 400
+    kickoff = arena_parse_kickoff(selected.get("date"))
+    if not kickoff or kickoff <= datetime.now(timezone.utc):
+        return arena_render(error="Predictions are locked at kickoff. This match can no longer be selected."), 400
+    if str(selected.get("state", "pre")).lower() not in ("pre", "scheduled", "not started", ""):
+        return arena_render(error="This match has already started or is no longer scheduled."), 400
+
+    code = str(selected.get("competition_code") or "")
+    if not code:
+        code = next((key for key, value in COMPETITIONS.items() if value == selected.get("league")), "")
+    if not code:
+        return arena_render(error="Competition details are unavailable for this fixture."), 400
+
+    now = datetime.now(timezone.utc).isoformat()
+    connection = analytics_db()
+    try:
+        existing = connection.execute(
+            "SELECT evaluated FROM arena_predictions WHERE fixture_key=? AND player_id=?",
+            (fixture_key, player_id)
+        ).fetchone()
+        if existing and existing["evaluated"]:
+            return arena_render(error="This prediction has already been scored and cannot be changed."), 400
+        connection.execute("""
+            INSERT INTO arena_predictions(
+                fixture_key, player_id, display_name, competition_code, competition_name,
+                home_team, away_team, home_logo, away_logo, kickoff_utc,
+                predicted_home, predicted_away, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(fixture_key, player_id) DO UPDATE SET
+                display_name=excluded.display_name,
+                predicted_home=excluded.predicted_home,
+                predicted_away=excluded.predicted_away,
+                home_logo=excluded.home_logo,
+                away_logo=excluded.away_logo,
+                kickoff_utc=excluded.kickoff_utc,
+                updated_at=excluded.updated_at
+        """, (
+            fixture_key, player_id, profile["display_name"], code,
+            str(selected.get("league") or COMPETITIONS.get(code, code)),
+            str(selected.get("home") or ""), str(selected.get("away") or ""),
+            str(selected.get("home_logo") or ""), str(selected.get("away_logo") or ""),
+            kickoff.isoformat(), predicted_home, predicted_away, now, now
+        ))
+        connection.commit()
+    finally:
+        connection.close()
+    record_search("Prediction Arena", str(selected.get("home")) + " vs " + str(selected.get("away")))
+    try:
+        arena_ensure_ai_prediction(selected, code)
+    except Exception as exc:
+        # The user's pick stays saved even if a provider cannot supply the AI input data.
+        print("Arena AI forecast deferred:", str(exc)[:160])
+    return redirect(url_for("arena_home", saved="1"))
+
+
+@app.route("/api/arena/leaderboard")
+def api_arena_leaderboard():
+    players = arena_get_leaderboard(limit=50)
+    public = []
+    for rank, player in enumerate(players, 1):
+        evaluated = int(player.get("evaluated") or 0)
+        public.append({
+            "rank": rank,
+            "display_name": player.get("display_name") or "Player",
+            "points": int(player.get("points") or 0),
+            "predictions": int(player.get("predictions") or 0),
+            "evaluated": evaluated,
+            "correct": int(player.get("correct") or 0),
+            "exact": int(player.get("exact") or 0),
+            "accuracy": round(int(player.get("correct") or 0) / evaluated * 100, 1) if evaluated else None
+        })
+    response = jsonify({"players": public, "scoring": {"exact_score": 5, "correct_result": 2, "incorrect": 0}})
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 # ============================================================
