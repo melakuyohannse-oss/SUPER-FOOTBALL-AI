@@ -83,16 +83,120 @@ def inject_public_seo():
         "seo_is_public": path in SFAI_PUBLIC_PAGES,
     }
 
+
+# ============================================================
+# SFAI UPDATE 40 — INSTALLABLE PWA + SAFE OFFLINE APP SHELL
+# ============================================================
+import base64 as _sfai_base64
+
+_SFAI_PWA_ICON = _sfai_base64.b64decode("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")
+
+@app.route("/manifest.webmanifest")
+def sfai_pwa_manifest():
+    manifest = {
+        "id": "/",
+        "name": "SFAI — SUPER FOOTBALL AI",
+        "short_name": "SFAI",
+        "description": "AI-powered football predictions, match analysis, fixtures and live scores.",
+        "start_url": "/?source=pwa",
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "portrait-primary",
+        "background_color": "#030817",
+        "theme_color": "#030817",
+        "categories": ["sports", "utilities"],
+        "icons": [
+            {"src": "/pwa-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "/pwa-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+        ]
+    }
+    response = jsonify(manifest)
+    response.headers["Content-Type"] = "application/manifest+json; charset=utf-8"
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return response
+
+@app.route("/pwa-icon-192.png")
+@app.route("/pwa-icon-512.png")
+def sfai_pwa_icon():
+    response = app.response_class(_SFAI_PWA_ICON, status=200, mimetype="image/png")
+    response.headers["Cache-Control"] = "public, max-age=604800, immutable"
+    return response
+
+@app.route("/sw.js")
+def sfai_service_worker():
+    worker = r'''
+const CACHE_NAME = "sfai-app-shell-v1";
+const APP_SHELL = "/";
+self.addEventListener("install", event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    try { await cache.add(new Request(APP_SHELL, {cache: "reload"})); } catch (_) {}
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key.startsWith("sfai-app-shell-") && key !== CACHE_NAME).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+self.addEventListener("fetch", event => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  // Never cache APIs, admin pages, analytics, or dynamic match data.
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/admin") || url.pathname.startsWith("/auth")) return;
+  if (req.mode === "navigate") {
+    event.respondWith((async () => {
+      try {
+        const fresh = await fetch(req);
+        if (fresh && fresh.ok && url.pathname === "/") {
+          const cache = await caches.open(CACHE_NAME);
+          cache.put(APP_SHELL, fresh.clone());
+        }
+        return fresh;
+      } catch (_) {
+        const cached = await caches.match(APP_SHELL);
+        return cached || new Response("<h1>SFAI is offline</h1><p>Please reconnect to the internet to load live scores and predictions.</p>", {headers: {"Content-Type": "text/html; charset=utf-8"}, status: 503});
+      }
+    })());
+    return;
+  }
+  if (url.pathname.startsWith("/static/")) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(req);
+      if (cached) return cached;
+      try {
+        const fresh = await fetch(req);
+        if (fresh && fresh.ok) cache.put(req, fresh.clone());
+        return fresh;
+      } catch (_) { return new Response("", {status: 504}); }
+    })());
+  }
+});
+'''
+    response = app.response_class(worker, status=200, mimetype="application/javascript")
+    response.headers["Service-Worker-Allowed"] = "/"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.route("/robots.txt")
 def sfai_robots_txt():
     body = (
         "User-agent: *\n"
         "Allow: /\n"
         "Disallow: /admin\n"
+        "Disallow: /admin/\n"
         "Disallow: /api/\n"
         "Sitemap: " + SITE_URL + "/sitemap.xml\n"
     )
-    return app.response_class(body, status=200, mimetype="text/plain")
+    response = app.response_class(body, status=200, mimetype="text/plain")
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return response
 
 @app.route("/sitemap.xml")
 def sfai_sitemap_xml():
@@ -108,7 +212,9 @@ def sfai_sitemap_xml():
             )
         )
     xml = '<?xml version="1.0" encoding="UTF-8"?>' +           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +           "".join(entries) + "</urlset>"
-    return app.response_class(xml, status=200, mimetype="application/xml")
+    response = app.response_class(xml, status=200, mimetype="application/xml")
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return response
 
 app.secret_key = os.getenv(
     "SUPER_FOOTBALL_SECRET_KEY",
@@ -781,6 +887,27 @@ td{color:#e2edff}
 </head>
 
 <body>
+<div id="sfaiInstallBar" style="display:none;position:sticky;top:0;z-index:9999;background:#102746;border:1px solid #1c8db8;border-radius:12px;padding:10px 12px;margin:8px auto;max-width:900px;color:#eaf8ff;align-items:center;justify-content:space-between;gap:10px;font:13px Arial,sans-serif">
+  <span><b>Install SFAI</b><br><small style="color:#b6d8ee">Add the football app to your home screen.</small></span>
+  <span style="display:flex;gap:7px;align-items:center"><button id="sfaiInstallBtn" type="button" style="width:auto;margin:0;padding:9px 13px">INSTALL</button><button id="sfaiInstallClose" type="button" aria-label="Close" style="width:auto;margin:0;padding:9px 11px;background:#243b5a;color:white">×</button></span>
+</div>
+
+<div id="sfaiNotifyWidget" style="position:fixed;right:14px;bottom:16px;z-index:10000;font-family:Arial,sans-serif">
+  <button id="sfaiNotifyOpen" type="button" aria-label="Notification settings"
+    style="width:48px;height:48px;border-radius:50%;border:1px solid #168dbb;background:#102746;color:#fff;font-size:20px;box-shadow:0 4px 18px #0008">🔔</button>
+  <section id="sfaiNotifyPanel" aria-label="SFAI notification settings"
+    style="display:none;position:absolute;right:0;bottom:58px;width:min(310px,calc(100vw - 36px));padding:15px;background:#08172b;color:#eaf6ff;border:1px solid #168dbb;border-radius:14px;box-shadow:0 8px 28px #0009">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <b style="font-size:15px">SFAI Notifications</b>
+      <button id="sfaiNotifyClose" type="button" style="width:auto;margin:0;padding:4px 9px;background:#243b5a;color:white">×</button>
+    </div>
+    <p style="font-size:12px;color:#b8d1e6;margin:8px 0 12px">Choose the alerts you want. Browser permission is requested only when you enable notifications.</p>
+    <label style="display:flex;gap:9px;align-items:center;margin:10px 0;font-size:13px"><input id="sfaiUpcomingToggle" type="checkbox"> Match starting soon (15 minutes)</label>
+    <label style="display:flex;gap:9px;align-items:center;margin:10px 0;font-size:13px"><input id="sfaiLiveToggle" type="checkbox"> Match goes live</label>
+    <button id="sfaiNotifyEnable" type="button" style="width:100%;margin:10px 0 0;padding:10px;background:#087eaa;color:white;border:0;border-radius:8px;font-weight:bold">ENABLE BROWSER ALERTS</button>
+    <p id="sfaiNotifyStatus" role="status" style="font-size:11px;color:#b8d1e6;margin:9px 0 0">Notifications are off.</p>
+  </section>
+</div>
 <div class="wrap">
 
 <div class="header">
@@ -1154,6 +1281,9 @@ PAGE = r"""
 <link rel="canonical" href="{{ seo_canonical|default('https://super-football-ai.onrender.com/') }}">
 <meta name="application-name" content="SFAI">
 <meta name="theme-color" content="#030817">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/pwa-icon-192.png">
+<link rel="apple-touch-icon" href="/pwa-icon-192.png">
 <meta property="og:locale" content="en_US">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SFAI">
@@ -1166,12 +1296,27 @@ PAGE = r"""
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "WebSite",
-  "name": "SFAI",
-  "alternateName": ["SUPER FOOTBALL AI", "Super Football AI"],
-  "url": "{{ seo_url|default('https://super-football-ai.onrender.com') }}/",
-  "description": "SFAI (SUPER FOOTBALL AI) provides AI-powered football match analysis, predictions, fixtures, league tables and live scores.",
-  "inLanguage": "en"
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "{{ seo_url|default('https://super-football-ai.onrender.com') }}/#organization",
+      "name": "SFAI",
+      "alternateName": ["SUPER FOOTBALL AI", "Super Football AI"],
+      "url": "{{ seo_url|default('https://super-football-ai.onrender.com') }}/"
+    },
+    {
+      "@type": "WebSite",
+      "@id": "{{ seo_url|default('https://super-football-ai.onrender.com') }}/#website",
+      "name": "SFAI",
+      "alternateName": ["SUPER FOOTBALL AI", "Super Football AI"],
+      "url": "{{ seo_url|default('https://super-football-ai.onrender.com') }}/",
+      "publisher": {
+        "@id": "{{ seo_url|default('https://super-football-ai.onrender.com') }}/#organization"
+      },
+      "description": "SFAI (SUPER FOOTBALL AI) provides AI-powered football match analysis, predictions, fixtures, league tables and live scores.",
+      "inLanguage": "en"
+    }
+  ]
 }
 </script>
 
@@ -2568,6 +2713,148 @@ document.addEventListener("DOMContentLoaded",()=>{
 
     analyticsHeartbeat();
     setInterval(analyticsHeartbeat,20000);
+
+    // Installable PWA support (Android/desktop Chromium).
+    if ("serviceWorker" in navigator && location.protocol === "https:") {
+        navigator.serviceWorker.register("/sw.js").catch(()=>{});
+    }
+    const installBar = document.getElementById("sfaiInstallBar");
+    const installBtn = document.getElementById("sfaiInstallBtn");
+    const closeBtn = document.getElementById("sfaiInstallClose");
+    let installPromptEvent = null;
+    const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    if (installBar && !isStandalone && !sessionStorage.getItem("sfaiInstallDismissed")) {
+        window.addEventListener("beforeinstallprompt", event => {
+            event.preventDefault(); installPromptEvent = event; installBar.style.display = "flex";
+        });
+        // iPhone/iPad users can install through Safari's Share menu.
+        if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !window.navigator.standalone) {
+            installBar.style.display = "flex";
+            installBtn.textContent = "HOW TO ADD";
+        }
+    }
+    if (installBtn) installBtn.addEventListener("click", async () => {
+        if (installPromptEvent) {
+            installPromptEvent.prompt();
+            try { await installPromptEvent.userChoice; } catch (_) {}
+            installPromptEvent = null; installBar.style.display = "none";
+        } else if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
+            alert("To install SFAI: tap the Share button in Safari, then choose Add to Home Screen.");
+        }
+    });
+    if (closeBtn) closeBtn.addEventListener("click", () => {
+        installBar.style.display = "none"; sessionStorage.setItem("sfaiInstallDismissed", "1");
+    });
+
+    // SFAI opt-in browser notifications. These are page-active reminders;
+    // background push delivery requires a separately configured push server.
+    const notifyPanel = document.getElementById("sfaiNotifyPanel");
+    const notifyOpen = document.getElementById("sfaiNotifyOpen");
+    const notifyClose = document.getElementById("sfaiNotifyClose");
+    const notifyEnable = document.getElementById("sfaiNotifyEnable");
+    const notifyStatus = document.getElementById("sfaiNotifyStatus");
+    const upcomingToggle = document.getElementById("sfaiUpcomingToggle");
+    const liveToggle = document.getElementById("sfaiLiveToggle");
+    const notifyPrefsKey = "sfai_notification_preferences_v1";
+    let notifyPrefs = {upcoming:false, live:false};
+    try { notifyPrefs = Object.assign(notifyPrefs, JSON.parse(localStorage.getItem(notifyPrefsKey) || "{}")); } catch (_) {}
+    if (upcomingToggle) upcomingToggle.checked = !!notifyPrefs.upcoming;
+    if (liveToggle) liveToggle.checked = !!notifyPrefs.live;
+
+    const saveNotifyPrefs = () => {
+        notifyPrefs = {upcoming:!!(upcomingToggle && upcomingToggle.checked), live:!!(liveToggle && liveToggle.checked)};
+        try { localStorage.setItem(notifyPrefsKey, JSON.stringify(notifyPrefs)); } catch (_) {}
+    };
+    if (notifyOpen && notifyPanel) notifyOpen.addEventListener("click", () => {
+        notifyPanel.style.display = notifyPanel.style.display === "block" ? "none" : "block";
+    });
+    if (notifyClose && notifyPanel) notifyClose.addEventListener("click", () => notifyPanel.style.display = "none");
+    if (upcomingToggle) upcomingToggle.addEventListener("change", saveNotifyPrefs);
+    if (liveToggle) liveToggle.addEventListener("change", saveNotifyPrefs);
+
+    const notificationSupported = ("Notification" in window) && ("serviceWorker" in navigator);
+    const updateNotifyStatus = () => {
+        if (!notifyStatus) return;
+        if (!notificationSupported) notifyStatus.textContent = "This browser does not support app notifications.";
+        else if (Notification.permission === "denied") notifyStatus.textContent = "Notifications are blocked in browser settings.";
+        else if (Notification.permission === "granted" && (notifyPrefs.upcoming || notifyPrefs.live)) notifyStatus.textContent = "Alerts enabled on this device while SFAI is open.";
+        else notifyStatus.textContent = "Notifications are off. Choose alerts and enable them.";
+    };
+    updateNotifyStatus();
+
+    if (notifyEnable) notifyEnable.addEventListener("click", async () => {
+        saveNotifyPrefs();
+        if (!notificationSupported) { updateNotifyStatus(); return; }
+        if (!notifyPrefs.upcoming && !notifyPrefs.live) {
+            if (notifyStatus) notifyStatus.textContent = "Select at least one alert type first.";
+            return;
+        }
+        try {
+            const permission = await Notification.requestPermission();
+            if (permission === "granted") {
+                const reg = await navigator.serviceWorker.ready;
+                if (reg.showNotification) await reg.showNotification("SFAI notifications enabled", {
+                    body:"Your selected match alerts are active on this device.",
+                    icon:"/pwa-icon-192.png",
+                    tag:"sfai-notifications-enabled"
+                });
+            }
+        } catch (_) {}
+        updateNotifyStatus();
+    });
+
+    const notifiedMatchesKey = "sfai_notified_matches_v1";
+    const getNotifiedMatches = () => {
+        try { return JSON.parse(localStorage.getItem(notifiedMatchesKey) || "{}"); } catch (_) { return {}; }
+    };
+    const sendSFAINotification = async (title, body, tag) => {
+        if (!notificationSupported || Notification.permission !== "granted") return;
+        try {
+            const reg = await navigator.serviceWorker.ready;
+            if (reg.showNotification) {
+                await reg.showNotification(title, {body, icon:"/pwa-icon-192.png", badge:"/pwa-icon-192.png", tag, renotify:false});
+            } else {
+                new Notification(title, {body, icon:"/pwa-icon-192.png", tag});
+            }
+        } catch (_) {}
+    };
+    const checkSFAIFixtureAlerts = async () => {
+        if ((!notifyPrefs.upcoming && !notifyPrefs.live) || Notification.permission !== "granted") return;
+        try {
+            const response = await fetch("/api/fixtures", {credentials:"same-origin"});
+            if (!response.ok) return;
+            const data = await response.json();
+            const matches = Array.isArray(data.matches) ? data.matches : [];
+            const now = Date.now();
+            const notified = getNotifiedMatches();
+            let changed = false;
+            matches.forEach(match => {
+                const kickoff = new Date(match.date).getTime();
+                if (!Number.isFinite(kickoff) || !match.home || !match.away) return;
+                const key = String(match.id || (match.league+"|"+match.home+"|"+match.away+"|"+match.date));
+                const status = String(match.status || "").toLowerCase();
+                const title = match.home + " vs " + match.away;
+                if (notifyPrefs.upcoming && kickoff > now && kickoff - now <= 15*60*1000 && !notified[key+":soon"]) {
+                    sendSFAINotification("Match starting soon", title+" is scheduled to kick off in 15 minutes or less.", "sfai-soon-"+key);
+                    notified[key+":soon"] = now; changed = true;
+                }
+                const liveNow = /live|in play|in_play|1st half|2nd half|half time/.test(status);
+                if (notifyPrefs.live && liveNow && !notified[key+":live"]) {
+                    sendSFAINotification("Match is live", title+" has started.", "sfai-live-"+key);
+                    notified[key+":live"] = now; changed = true;
+                }
+            });
+            if (changed) {
+                const keys = Object.keys(notified);
+                if (keys.length > 500) keys.slice(0, keys.length-500).forEach(k => delete notified[k]);
+                localStorage.setItem(notifiedMatchesKey, JSON.stringify(notified));
+            }
+        } catch (_) {}
+    };
+    if (notificationSupported && (notifyPrefs.upcoming || notifyPrefs.live)) {
+        checkSFAIFixtureAlerts();
+        setInterval(checkSFAIFixtureAlerts, 60000);
+    }
 
 });
 if(document.getElementById('fixtureList')){loadFixtures(false);setInterval(()=>loadFixtures(false),300000);}
