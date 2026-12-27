@@ -64,6 +64,7 @@ SFAI_PUBLIC_PAGES = {
     "/live": ("Live Football Scores | SFAI", "Follow live football scores and match status from supported competitions."),
     "/history": ("Prediction History | SFAI", "Review saved SUPER FOOTBALL AI match predictions and historical performance."),
     "/accuracy": ("Prediction Accuracy | SFAI", "Track prediction performance, evaluated results and historical accuracy metrics."),
+    "/intelligence": ("Global Football Intelligence | SFAI", "Explore SFAI match intelligence, team form, market comparison and verified prediction performance."),
     "/arena": ("SFAI Prediction Arena | SFAI", "Join the SUPER FOOTBALL AI Prediction Arena, submit score predictions and compare results."),
 }
 
@@ -1731,6 +1732,7 @@ footer {
 <a href="/live">🔴 Live Scores</a>
 <a href="/history">🗂 History</a>
 <a href="/accuracy">🎯 Accuracy</a>
+<a href="/intelligence">🧠 Intelligence</a>
 </nav>
 
 {% if error %}
@@ -2152,6 +2154,88 @@ Form sample: {{prediction.home_played}} home-team matches, {{prediction.away_pla
 <p class="small">No predictions saved yet.</p>
 {% endif %}
 </div>
+
+{% elif page == "intelligence" %}
+<div class="card">
+  <h2>🧠 SFAI GLOBAL FOOTBALL INTELLIGENCE</h2>
+  <p class="small">A live overview built from SFAI's available fixtures, saved predictions and verified completed results. Missing provider data is shown as unavailable, never invented.</p>
+  <div class="grid">
+    <div class="notice"><b>{{ intelligence_stats.total_predictions }}</b><div class="small">Saved Predictions</div></div>
+    <div class="notice"><b>{{ intelligence_stats.evaluated }}</b><div class="small">Verified Evaluations</div></div>
+    <div class="notice"><b>{{ intelligence_stats.accuracy }}%</b><div class="small">Verified 1X2 Accuracy</div></div>
+    <div class="notice"><b>{{ intelligence_stats.pending }}</b><div class="small">Pending Evaluation</div></div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>⚽ Upcoming Match Intelligence</h3>
+  <p class="small">Upcoming fixtures are refreshed automatically from the same SFAI fixtures service.</p>
+  <div id="sfaiIntelFixtureStatus" class="loading">Loading upcoming fixtures…</div>
+  <div id="sfaiIntelFixtures"></div>
+</div>
+
+<div class="card">
+  <h3>📈 Team Form & Match Intelligence</h3>
+  <p class="small">Select a saved prediction to review its recorded xG, probabilities, competition and model confidence. For fresh team form, open the full Match Prediction analysis.</p>
+  {% if intelligence_recent %}
+    {% for item in intelligence_recent %}
+      <div class="notice">
+        <div class="row"><b>{{ item.home }} vs {{ item.away }}</b><span>{{ item.competition }}</span></div>
+        <div class="row"><span>Expected goals</span><b>{{ item.home_xg if item.home_xg is not none else 'N/A' }} – {{ item.away_xg if item.away_xg is not none else 'N/A' }}</b></div>
+        <div class="row"><span>1X2 probabilities</span><b>{{ item.home_probability }}% / {{ item.draw_probability }}% / {{ item.away_probability }}%</b></div>
+        <div class="row"><span>Model confidence</span><b>{{ item.confidence }} · {{ item.confidence_score }}/100</b></div>
+        <div class="small">{{ item.date_saved }} · {{ 'Evaluated' if item.evaluated else 'Awaiting verified result' }}</div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="small">No saved predictions yet. Analyze a match on the home page to populate this section.</p>
+  {% endif %}
+  <a href="/">Open Match Prediction →</a>
+</div>
+
+<div class="card">
+  <h3>📊 Smart Market Comparison</h3>
+  <p class="small">Market hit rates are calculated only from saved predictions that have verified final scores and stored probabilities.</p>
+  {% if intelligence_markets %}
+    {% for market in intelligence_markets %}
+      <div class="row"><span>{{ market.label }} · {{ market.count }} evaluated</span><b>{{ market.accuracy }}%</b></div>
+      <div class="bar"><div class="fill" style="width:{{ market.accuracy }}%"></div></div>
+    {% endfor %}
+  {% else %}
+    <p class="small">Not enough verified market data yet. Market performance will appear automatically as predictions are evaluated.</p>
+  {% endif %}
+  <a href="/accuracy">View detailed accuracy →</a>
+</div>
+
+<div class="card">
+  <h3>🎯 Prediction Performance & Model Calibration</h3>
+  <div class="grid">
+    <div class="notice"><b>{{ intelligence_stats.brier if intelligence_stats.brier is not none else 'N/A' }}</b><div class="small">1X2 Brier Score (lower is better)</div></div>
+    <div class="notice"><b>{{ intelligence_stats.exact_rate }}%</b><div class="small">Exact Score Accuracy</div></div>
+  </div>
+  <p class="small">Confidence is not a guarantee. SFAI reports performance only on records with verified outcomes; pending or missing results are excluded.</p>
+  <a href="/accuracy">Open Performance Tracker →</a>
+</div>
+
+<script>
+(function(){
+  const status=document.getElementById("sfaiIntelFixtureStatus");
+  const host=document.getElementById("sfaiIntelFixtures");
+  if(!status||!host)return;
+  const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  async function refresh(){
+    try{
+      const r=await fetch("/api/fixtures",{credentials:"same-origin",cache:"no-store"});
+      if(!r.ok)throw new Error("Fixture service returned "+r.status);
+      const d=await r.json(), matches=Array.isArray(d.matches)?d.matches:[];
+      if(!matches.length){status.textContent="No upcoming fixtures currently available.";host.innerHTML="";return;}
+      status.textContent=matches.length+" upcoming fixture(s) available · auto refresh every 5 minutes.";
+      host.innerHTML=matches.slice(0,18).map(m=>'<div class="notice"><div class="row"><b>'+safe(m.home)+' vs '+safe(m.away)+'</b><span>'+safe(m.league||"Football")+'</span></div><div class="small">'+safe(m.date||"Kickoff time unavailable")+' · '+safe(m.status||"Scheduled")+'</div></div>').join("");
+    }catch(e){status.textContent="Fixture feed temporarily unavailable. Saved SFAI analysis remains available."; }
+  }
+  refresh();setInterval(refresh,300000);
+})();
+</script>
 
 {% elif page == "arena" %}
 
@@ -7328,6 +7412,83 @@ def history():
 # ============================================================
 # ACCURACY TRACKER
 # ============================================================
+
+@app.route("/intelligence")
+def intelligence():
+    items = load_history()
+    evaluated = [x for x in items if x.get("evaluated") and
+                 x.get("actual_home") is not None and x.get("actual_away") is not None]
+    correct = exact = 0
+    brier_values = []
+    market_counts = {
+        "Over 1.5": [0, 0, "over15_probability"],
+        "Over 2.5": [0, 0, "over25_probability"],
+        "Over 3.5": [0, 0, "over35_probability"],
+        "Both Teams To Score": [0, 0, "btts_probability"],
+    }
+    for item in evaluated:
+        try:
+            ah, aa = int(item["actual_home"]), int(item["actual_away"])
+            probs = [float(item.get(k, 0) or 0) for k in
+                     ("home_probability", "draw_probability", "away_probability")]
+            actual_idx = 0 if ah > aa else 1 if ah == aa else 2
+            if probs.index(max(probs)) == actual_idx:
+                correct += 1
+            top = item.get("top_score") or []
+            if len(top) == 2 and int(top[0]) == ah and int(top[1]) == aa:
+                exact += 1
+            targets = [1 if actual_idx == i else 0 for i in range(3)]
+            brier_values.append(sum((p-t)**2 for p, t in zip(probs, targets))/3)
+            actual_markets = {
+                "Over 1.5": ah + aa >= 2, "Over 2.5": ah + aa >= 3,
+                "Over 3.5": ah + aa >= 4, "Both Teams To Score": ah > 0 and aa > 0
+            }
+            for label, outcome in actual_markets.items():
+                bucket = market_counts[label]
+                stored = item.get(bucket[2])
+                if stored is not None:
+                    bucket[1] += 1
+                    if (float(stored) >= 0.5) == outcome:
+                        bucket[0] += 1
+        except (TypeError, ValueError, KeyError, IndexError):
+            continue
+
+    total = len(evaluated)
+    stats = {
+        "total_predictions": len(items),
+        "evaluated": total,
+        "pending": len(items) - total,
+        "accuracy": round(correct / total * 100, 1) if total else 0,
+        "exact_rate": round(exact / total * 100, 1) if total else 0,
+        "brier": round(sum(brier_values)/len(brier_values), 4) if brier_values else None,
+    }
+    markets = [
+        {"label": label, "count": values[1],
+         "accuracy": round(values[0]/values[1]*100, 1) if values[1] else 0}
+        for label, values in market_counts.items() if values[1]
+    ]
+    recent = []
+    for item in reversed(items[-12:]):
+        try:
+            recent.append({
+                "home": str(item.get("home", "Home"))[:80],
+                "away": str(item.get("away", "Away"))[:80],
+                "competition": str(item.get("competition", "—"))[:24],
+                "date_saved": str(item.get("date_saved", ""))[:19],
+                "home_xg": round(float(item["home_xg"]), 2) if item.get("home_xg") is not None else None,
+                "away_xg": round(float(item["away_xg"]), 2) if item.get("away_xg") is not None else None,
+                "home_probability": round(float(item.get("home_probability", 0))*100, 1),
+                "draw_probability": round(float(item.get("draw_probability", 0))*100, 1),
+                "away_probability": round(float(item.get("away_probability", 0))*100, 1),
+                "confidence": str((item.get("confidence") or {}).get("label", "N/A")),
+                "confidence_score": int((item.get("confidence") or {}).get("score", 0) or 0),
+                "evaluated": bool(item.get("evaluated")),
+            })
+        except (TypeError, ValueError):
+            continue
+    return render("intelligence", intelligence_stats=stats,
+                  intelligence_markets=markets, intelligence_recent=recent)
+
 
 @app.route("/accuracy", methods=["GET", "POST"])
 def accuracy():
