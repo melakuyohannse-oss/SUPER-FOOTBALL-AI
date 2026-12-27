@@ -54,17 +54,17 @@ app = Flask(__name__)
 # Public canonical origin. Set SITE_URL in Render if the deployment domain changes.
 SITE_URL = os.getenv("SITE_URL", "https://super-football-ai.onrender.com").strip().rstrip("/")
 SFAI_PUBLIC_PAGES = {
-    "/": ("SUPER FOOTBALL AI | AI Football Predictions, Match Analysis & Live Scores", "Explore AI-powered football match predictions, league tables, upcoming fixtures, live scores, team analysis and football statistics with SUPER FOOTBALL AI."),
-    "/multiple": ("Multiple Match Predictions | SUPER FOOTBALL AI", "Analyze multiple football fixtures with AI-powered probabilities, goal markets and match insights."),
-    "/team": ("Team Analysis & Statistics | SUPER FOOTBALL AI", "Explore football team form, performance statistics and AI-powered team analysis."),
-    "/h2h": ("Head-to-Head Football Analysis | SUPER FOOTBALL AI", "Compare football teams with head-to-head records and match performance data."),
-    "/table": ("Football League Tables | SUPER FOOTBALL AI", "View football league standings, points, wins, draws, losses and goal statistics."),
-    "/finished": ("Finished Football Matches | SUPER FOOTBALL AI", "Review completed football matches, scores and results."),
-    "/fixtures": ("Upcoming Football Fixtures | SUPER FOOTBALL AI", "Discover upcoming football fixtures across supported leagues with kickoff times and team information."),
-    "/live": ("Live Football Scores | SUPER FOOTBALL AI", "Follow live football scores and match status from supported competitions."),
-    "/history": ("Prediction History | SUPER FOOTBALL AI", "Review saved SUPER FOOTBALL AI match predictions and historical performance."),
-    "/accuracy": ("Prediction Accuracy | SUPER FOOTBALL AI", "Track prediction performance, evaluated results and historical accuracy metrics."),
-    "/arena": ("SFAI Prediction Arena | SUPER FOOTBALL AI", "Join the SUPER FOOTBALL AI Prediction Arena, submit score predictions and compare results."),
+    "/": ("SFAI | AI Football Predictions, Match Analysis & Live Scores", "SFAI (SUPER FOOTBALL AI) provides AI-powered football match predictions, league tables, upcoming fixtures, live scores, team analysis and football statistics."),
+    "/multiple": ("Multiple Match Predictions | SFAI", "Analyze multiple football fixtures with AI-powered probabilities, goal markets and match insights."),
+    "/team": ("Team Analysis & Statistics | SFAI", "Explore football team form, performance statistics and AI-powered team analysis."),
+    "/h2h": ("Head-to-Head Football Analysis | SFAI", "Compare football teams with head-to-head records and match performance data."),
+    "/table": ("Football League Tables | SFAI", "View football league standings, points, wins, draws, losses and goal statistics."),
+    "/finished": ("Finished Football Matches | SFAI", "Review completed football matches, scores and results."),
+    "/fixtures": ("Upcoming Football Fixtures | SFAI", "Discover upcoming football fixtures across supported leagues with kickoff times and team information."),
+    "/live": ("Live Football Scores | SFAI", "Follow live football scores and match status from supported competitions."),
+    "/history": ("Prediction History | SFAI", "Review saved SUPER FOOTBALL AI match predictions and historical performance."),
+    "/accuracy": ("Prediction Accuracy | SFAI", "Track prediction performance, evaluated results and historical accuracy metrics."),
+    "/arena": ("SFAI Prediction Arena | SFAI", "Join the SUPER FOOTBALL AI Prediction Arena, submit score predictions and compare results."),
 }
 
 @app.context_processor
@@ -72,7 +72,7 @@ def inject_public_seo():
     path = request.path if request else "/"
     title, description = SFAI_PUBLIC_PAGES.get(
         path,
-        ("SUPER FOOTBALL AI | Football Intelligence", "AI-powered football analysis, match predictions and football data.")
+        ("SFAI | Football Intelligence", "SFAI (SUPER FOOTBALL AI): AI-powered football analysis, match predictions and football data.")
     )
     canonical = SITE_URL + path if path in SFAI_PUBLIC_PAGES else SITE_URL + "/"
     return {
@@ -1148,27 +1148,29 @@ PAGE = r"""
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ seo_title|default('SUPER FOOTBALL AI | AI Football Predictions') }}</title>
-<meta name="description" content="{{ seo_description|default('AI-powered football predictions, match analysis, fixtures and live scores.') }}">
+<title>{{ seo_title|default('SFAI | AI Football Predictions') }}</title>
+<meta name="description" content="{{ seo_description|default('SFAI (SUPER FOOTBALL AI) provides AI-powered football predictions, match analysis, fixtures and live scores.') }}">
 <meta name="robots" content="{% if seo_is_public|default(true) %}index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1{% else %}noindex,nofollow{% endif %}">
 <link rel="canonical" href="{{ seo_canonical|default('https://super-football-ai.onrender.com/') }}">
+<meta name="application-name" content="SFAI">
 <meta name="theme-color" content="#030817">
+<meta property="og:locale" content="en_US">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="SUPER FOOTBALL AI">
-<meta property="og:title" content="{{ seo_title|default('SUPER FOOTBALL AI') }}">
+<meta property="og:site_name" content="SFAI">
+<meta property="og:title" content="{{ seo_title|default('SFAI | AI Football Predictions') }}">
 <meta property="og:description" content="{{ seo_description|default('AI-powered football predictions, match analysis, fixtures and live scores.') }}">
 <meta property="og:url" content="{{ seo_canonical|default('https://super-football-ai.onrender.com/') }}">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="{{ seo_title|default('SUPER FOOTBALL AI') }}">
+<meta name="twitter:title" content="{{ seo_title|default('SFAI | AI Football Predictions') }}">
 <meta name="twitter:description" content="{{ seo_description|default('AI-powered football predictions, match analysis, fixtures and live scores.') }}">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  "name": "SUPER FOOTBALL AI",
-  "alternateName": "SFAI",
+  "name": "SFAI",
+  "alternateName": ["SUPER FOOTBALL AI", "Super Football AI"],
   "url": "{{ seo_url|default('https://super-football-ai.onrender.com') }}/",
-  "description": "AI-powered football match analysis, predictions, fixtures, league tables and live scores.",
+  "description": "SFAI (SUPER FOOTBALL AI) provides AI-powered football match analysis, predictions, fixtures, league tables and live scores.",
   "inLanguage": "en"
 }
 </script>
