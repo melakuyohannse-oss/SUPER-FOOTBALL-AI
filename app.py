@@ -54,8 +54,7 @@ app = Flask(__name__)
 # Public canonical origin. Set SITE_URL in Render if the deployment domain changes.
 SITE_URL = os.getenv("SITE_URL", "https://super-football-ai.onrender.com").strip().rstrip("/")
 SFAI_PUBLIC_PAGES = {
-    "/": ("SFAI | Football AI Dashboard, Live Scores & Predictions", "Your SFAI football dashboard for upcoming fixtures, live scores, match predictions and analytics."),
-    "/prediction": ("AI Football Match Predictions | SFAI", "Analyze football matches with SFAI AI probabilities, expected goals, team form and market insights."),
+    "/": ("SFAI | AI Football Predictions, Match Analysis & Live Scores", "SFAI (SUPER FOOTBALL AI) provides AI-powered football match predictions, league tables, upcoming fixtures, live scores, team analysis and football statistics."),
     "/multiple": ("Multiple Match Predictions | SFAI", "Analyze multiple football fixtures with AI-powered probabilities, goal markets and match insights."),
     "/team": ("Team Analysis & Statistics | SFAI", "Explore football team form, performance statistics and AI-powered team analysis."),
     "/h2h": ("Head-to-Head Football Analysis | SFAI", "Compare football teams with head-to-head records and match performance data."),
@@ -87,7 +86,7 @@ def inject_public_seo():
 
 
 # ============================================================
-# SFAI UPDATE 43 — PREMIUM MOBILE APP SHELL + GLOBAL DASHBOARD
+# SFAI UPDATE 40 — INSTALLABLE PWA + SAFE OFFLINE APP SHELL
 # ============================================================
 import base64 as _sfai_base64
 
@@ -759,6 +758,13 @@ button{
 <button type="submit">LOGIN TO DASHBOARD</button>
 </form>
 </div>
+<nav class="app-bottom" aria-label="App tabs">
+ <a href="/" class="{% if request.path == '/' %}active{% endif %}"><span>⌂</span>HOME</a>
+ <a href="/live" class="{% if request.path == '/live' %}active{% endif %}"><span>◉</span>LIVE</a>
+ <a href="/prediction" class="{% if request.path == '/prediction' %}active{% endif %}"><span>⚽</span>PREDICT</a>
+ <a href="/accuracy" class="{% if request.path == '/accuracy' %}active{% endif %}"><span>▥</span>ANALYTICS</a>
+ <a href="/profile" class="{% if request.path == '/profile' %}active{% endif %}"><span>♙</span>PROFILE</a>
+</nav>
 </body>
 </html>
 """
@@ -885,93 +891,6 @@ td{color:#e2edff}
     .wrap{padding:9px}
     .metric strong{font-size:25px}
 }
-
-/* =========================================================
-   SFAI UPDATE 43 — PREMIUM MOBILE APP SHELL
-   ========================================================= */
-:root{--sfai-navy:#030817;--sfai-panel:#0a1931;--sfai-blue:#087cff;--sfai-cyan:#10d5ff;--sfai-gold:#ffd34f;--sfai-muted:#9eb5d4}
-html{scroll-behavior:smooth;-webkit-tap-highlight-color:transparent}
-body{background:radial-gradient(ellipse at 50% -10%,#123c78 0,#06152c 38%,#030817 78%);overscroll-behavior-y:contain}
-.wrap{max-width:1160px;padding:12px 14px 104px}
-.topbar{position:sticky;top:0;z-index:100;background:rgba(3,8,23,.88);backdrop-filter:blur(16px);border-bottom:1px solid rgba(39,111,183,.28);margin:-12px -14px 14px;padding:12px 16px}
-.brand{gap:10px;text-decoration:none;color:#fff}
-.crown{font-size:34px;line-height:1;filter:drop-shadow(0 0 12px #f7bd3266)}
-.brandname{font-size:18px;letter-spacing:.5px;font-style:normal;line-height:1.02}
-.brandname small{display:block;color:#9eb5d4;font-size:9px;letter-spacing:1.5px;margin-top:4px;font-weight:700}
-.brandname span{color:#11d7ff}
-.app-live-chip{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:20px;border:1px solid #1c527d;background:#0b2340;color:#9feaff;font-size:10px;font-weight:900;letter-spacing:.5px}
-.app-live-dot{width:7px;height:7px;border-radius:50%;background:#ff4d62;box-shadow:0 0 10px #ff4d62;animation:sfaiPulse 1.5s infinite}
-@keyframes sfaiPulse{50%{opacity:.35;transform:scale(.72)}}
-.legacy-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 16px}
-.legacy-nav a{padding:10px 8px;border-radius:11px;font-size:12px}
-.app-hero{position:relative;isolation:isolate;overflow:hidden;border:1px solid #1d66a5;border-radius:23px;padding:21px 18px;background:linear-gradient(130deg,#06152c 0%,#0a3970 50%,#061329 100%);box-shadow:0 15px 42px #001b4480;margin:8px 0 16px}
-.app-hero:before{content:"";position:absolute;z-index:-1;width:240px;height:240px;right:-80px;top:-115px;border-radius:50%;background:#10cfff25;filter:blur(8px)}
-.app-hero:after{content:"";position:absolute;z-index:-1;width:160px;height:160px;left:-90px;bottom:-90px;border-radius:50%;background:#ffd34f18;filter:blur(8px)}
-.app-eyebrow{display:flex;align-items:center;gap:8px;color:#92eaff;font-size:10px;font-weight:900;letter-spacing:1.4px;text-transform:uppercase}
-.app-hero h1{font-size:clamp(27px,6vw,40px);line-height:1.08;margin:14px 0 8px;font-weight:950;letter-spacing:-.8px}
-.app-hero h1 span{color:var(--sfai-cyan)}
-.app-hero p{margin:0;color:#c5d9f3;font-size:12px;letter-spacing:1.8px;font-weight:700}
-.app-hero-actions{display:flex;gap:9px;margin-top:19px;flex-wrap:wrap}
-.app-hero-actions a{flex:1;min-width:130px;text-align:center;text-decoration:none;border-radius:12px;padding:11px 12px;font-size:12px;font-weight:900;background:linear-gradient(100deg,#087cff,#10d5ff);color:#031329}
-.app-hero-actions a.secondary{background:#0a2344;border:1px solid #27618d;color:#d9f6ff}
-.app-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}
-.app-stat{min-width:0;border:1px solid #23466d;border-radius:15px;padding:13px 8px;background:linear-gradient(145deg,#102a4b,#08172d);text-align:center;box-shadow:0 8px 20px #0003}
-.app-stat strong{display:block;color:#fff;font-size:22px;font-weight:950;line-height:1.1}
-.app-stat span{display:block;color:#9eb8d8;font-size:10px;margin-top:6px;font-weight:800;letter-spacing:.35px;text-transform:uppercase}
-.app-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:22px 2px 10px}
-.app-section-head h2,.app-section-head h3{margin:0;color:#f4f8ff;font-size:16px}
-.app-section-head a{color:#62dfff;text-decoration:none;font-size:11px;font-weight:900;white-space:nowrap}
-.app-quick-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
-.app-quick{min-width:0;min-height:82px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;text-decoration:none;color:#eaf6ff;background:linear-gradient(145deg,#102b4d,#08172d);border:1px solid #284e78;border-radius:15px;padding:10px 5px;box-shadow:0 6px 18px #0003;transition:transform .18s,border-color .18s}
-.app-quick:active{transform:scale(.96);border-color:#10d5ff}
-.app-quick .ico{font-size:23px;line-height:1}
-.app-quick b{font-size:10px;line-height:1.2}
-.app-match-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.app-match-card{min-width:0;border:1px solid #24486f;border-radius:15px;padding:12px;background:linear-gradient(145deg,#102747,#08172c);box-shadow:0 8px 22px #0003}
-.app-match-meta{display:flex;justify-content:space-between;gap:5px;color:#8faecc;font-size:9px;font-weight:800;margin-bottom:10px}
-.app-match-teams{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);align-items:center;gap:4px}
-.app-match-side{min-width:0;text-align:center;font-size:10px;font-weight:800;color:#f0f6ff;overflow-wrap:anywhere}
-.app-match-side img{display:block;width:31px;height:31px;object-fit:contain;margin:0 auto 5px}
-.app-match-vs{text-align:center;color:#ffd34f;font-size:10px;font-weight:950}
-.app-match-time{text-align:center;margin-top:9px;color:#81ddff;font-size:10px;font-weight:900}
-.app-empty{padding:18px 12px;text-align:center;color:#9fb7d6;border:1px dashed #2c4e73;border-radius:14px;font-size:12px;background:#08172b}
-.app-live-preview{display:grid;gap:8px}
-.app-live-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0b203a;border:1px solid #234568;border-radius:12px;padding:11px 12px;font-size:11px}
-.app-live-row strong{color:#fff}.app-live-score{color:#ffd34f;font-size:16px;font-weight:950;white-space:nowrap}
-.app-bottom-nav{position:fixed;z-index:9990;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:8px 7px calc(8px + env(safe-area-inset-bottom));background:rgba(4,13,29,.96);backdrop-filter:blur(18px);border-top:1px solid #245079;box-shadow:0 -8px 30px #0008}
-.app-bottom-nav a{display:flex;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-decoration:none;color:#8fa8c8;padding:5px 1px;border-radius:10px;font-size:9px;font-weight:900}
-.app-bottom-nav a .ico{font-size:19px;line-height:1}
-.app-bottom-nav a.active{color:#ffd34f;background:linear-gradient(180deg,#12345a66,#0a1c3366)}
-.app-bottom-nav a.active .ico{filter:drop-shadow(0 0 7px #ffd34f77)}
-.app-page-title{margin:7px 2px 14px}
-.app-page-title .eyebrow{font-size:10px;color:#70dfff;font-weight:900;letter-spacing:1.2px;text-transform:uppercase}
-.app-page-title h1{font-size:25px;margin:5px 0;color:#fff}
-.app-page-title p{font-size:12px;color:#9eb5d4;margin:0;line-height:1.5}
-.profile-panel{border:1px solid #28517a;border-radius:18px;padding:16px;background:linear-gradient(145deg,#102d50,#08172e);margin:12px 0}
-.profile-row{display:flex;align-items:center;gap:12px}
-.profile-avatar{width:54px;height:54px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(135deg,#087cff,#10d5ff);font-size:25px;border:2px solid #88e9ff}
-.profile-action{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 4px;border-bottom:1px solid #264363;color:#e7f3ff;font-size:13px;text-decoration:none}
-.profile-action:last-child{border:0}
-.profile-action span:last-child{color:#6ee3ff;font-weight:900}
-.app-swipe-hint{color:#6e8cac;text-align:center;font-size:9px;margin:13px 0 4px;letter-spacing:.5px}
-/* reduce motion on devices that request it */
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
-@media(max-width:600px){
-  .wrap{padding:8px 10px 112px}
-  .topbar{margin:-8px -10px 12px;padding:11px 13px}
-  .legacy-nav{display:none}
-  .hero{display:none}
-  .card{border-radius:16px;padding:14px;margin:11px 0}
-  .app-match-list{grid-template-columns:1fr}
-  .app-quick-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
-  .app-quick{min-height:74px;padding:8px 3px}
-  .app-quick .ico{font-size:21px}
-  .app-quick b{font-size:9px}
-  .app-stat strong{font-size:19px}
-  #sfaiNotifyWidget{bottom:92px!important;right:12px!important}
-}
-@media(min-width:601px){.app-bottom-nav{max-width:560px;left:50%;right:auto;transform:translateX(-50%);border:1px solid #245079;border-bottom:0;border-radius:18px 18px 0 0}}
-
 </style>
 </head>
 
@@ -1764,6 +1683,30 @@ footer {
     .card { padding:14px; }
     .brandname { font-size:16px; }
 }
+
+/* UPDATE 43 — precision mobile app design */
+:root{--gold:#ffd21f;--electric:#087cff;--cyan:#00c8ff;--bg:#020817;--panel:#07152c;--line:#164d91}
+body{background:#020817;color:#f5f8ff;font-family:Inter,Arial,sans-serif;padding-bottom:88px}
+.wrap{max-width:760px;padding:10px 14px 22px}
+.topbar{position:sticky;top:0;z-index:50;margin:-10px -14px 14px;padding:12px 16px;background:rgba(2,8,23,.96);backdrop-filter:blur(14px);border-bottom:1px solid #12386a}
+.brand{gap:10px}.crown{font-size:37px;text-shadow:0 0 18px #ffd21f88}.brandname{font-size:18px;letter-spacing:.7px}
+.hero{display:none}
+nav{display:none}
+.app-bottom{position:fixed;z-index:999;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:8px 5px calc(8px + env(safe-area-inset-bottom));background:rgba(3,11,28,.97);border-top:1px solid #14519a;box-shadow:0 -8px 28px #0009;backdrop-filter:blur(16px)}
+.app-bottom a{color:#91a9ca;text-decoration:none;text-align:center;font-size:10px;font-weight:800;padding:5px 1px;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.app-bottom a span{font-size:20px;line-height:1.2}.app-bottom a.active{color:#ffd21f;background:#10294b}
+.dash-hero{position:relative;overflow:hidden;border:1px solid #1685ff;border-radius:23px;min-height:225px;padding:22px 18px;background:linear-gradient(90deg,#03112b 0%,rgba(3,17,43,.88) 45%,rgba(3,17,43,.22) 100%),url('https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=1200&q=85') center/cover;box-shadow:0 12px 34px #006dff30}
+.dash-hero:after{content:'SFAI';position:absolute;right:12px;bottom:-18px;font-size:90px;font-weight:1000;color:#ffffff0b;font-style:italic;pointer-events:none}
+.dash-kicker{color:#ffe02b;font-weight:900;font-size:11px;letter-spacing:1.7px}.dash-hero h1{font-size:32px;line-height:1.03;margin:13px 0 8px;font-weight:1000;font-style:italic}.dash-hero h1 em{color:#00c8ff;font-style:normal}.dash-hero p{max-width:240px;color:#d4e8ff;font-size:12px;line-height:1.5;margin:0}
+.dash-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 20px}.dash-stat{background:linear-gradient(145deg,#0b2b55,#07162e);border:1px solid #15569a;border-radius:13px;text-align:center;padding:12px 5px;box-shadow:inset 0 1px #ffffff0d}.dash-stat b{display:block;color:#fff;font-size:21px;font-weight:1000}.dash-stat span{display:block;color:#a9c7e9;font-size:10px;margin-top:4px}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin:20px 2px 10px}.section-head h2{font-size:17px;margin:0;color:#f5f8ff}.section-head a{font-size:11px;color:#00c8ff;text-decoration:none;font-weight:800}
+.quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.quick-link{min-height:70px;text-decoration:none;color:#f4f8ff;border:1px solid #1c4777;border-radius:14px;background:linear-gradient(135deg,#102b4c,#08172e);padding:12px;display:flex;align-items:center;gap:10px;font-size:12px;font-weight:900}.quick-link i{font-style:normal;font-size:23px}.quick-link small{display:block;color:#91b0d5;font-size:10px;font-weight:500;margin-top:4px}
+.dash-match{display:grid;grid-template-columns:minmax(0,1fr) 50px minmax(0,1fr);align-items:center;gap:6px;background:#07172f;border:1px solid #1b4779;border-radius:14px;padding:13px 9px;margin:8px 0}.dash-team{text-align:center;font-size:11px;font-weight:800;overflow-wrap:anywhere}.dash-team img{width:34px;height:34px;display:block;object-fit:contain;margin:0 auto 6px}.dash-vs{text-align:center;color:#ffd21f;font-weight:1000}.dash-vs small{display:block;color:#9db5d3;font-size:9px;font-weight:500;margin-top:5px}
+.live-pill{display:inline-flex;align-items:center;gap:6px;color:#ff667b;font-size:10px;font-weight:900}.live-dot{width:7px;height:7px;background:#ff3455;border-radius:50%;box-shadow:0 0 10px #ff3455;display:inline-block}
+.app-panel{background:linear-gradient(145deg,#0b2040,#061329);border:1px solid #19477c;border-radius:17px;padding:15px;margin:12px 0;box-shadow:0 8px 25px #0005}.app-panel h2{font-size:17px;margin:0 0 12px}.profile-row{display:flex;align-items:center;gap:13px;padding:12px 0;border-bottom:1px solid #1c3556}.profile-avatar{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#007bff,#00c8ff);font-size:28px;border:2px solid #80dfff}.setting-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 2px;border-bottom:1px solid #1c3556;font-size:13px}.setting-row:last-child{border:0}.setting-row label{margin:0;display:flex;align-items:center;gap:9px;font-size:13px}.setting-row input[type=checkbox]{width:42px;height:23px;accent-color:#00aaff}
+.ring-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ring-stat{text-align:center;background:#07162e;border:1px solid #1c4778;border-radius:13px;padding:12px 4px}.ring{width:68px;height:68px;margin:0 auto 7px;border-radius:50%;display:grid;place-items:center;font-weight:1000;font-size:15px;border:5px solid #08d66a;box-shadow:0 0 13px #08d66a44}.ring.blue{border-color:#00baff;box-shadow:0 0 13px #00baff44}.ring.red{border-color:#ff3455;box-shadow:0 0 13px #ff345544}.ring-stat small{color:#a8c0de;font-size:10px}
+@media(min-width:700px){.wrap{max-width:1050px}.dash-hero{min-height:300px;padding:32px}.dash-hero h1{font-size:46px}.quick-grid{grid-template-columns:repeat(3,1fr)}.app-bottom{max-width:760px;left:50%;transform:translateX(-50%);border:1px solid #14519a;border-bottom:0;border-radius:16px 16px 0 0}}
+@media(max-width:370px){.dash-hero h1{font-size:27px}.ring{width:58px;height:58px;font-size:13px}.dash-stat b{font-size:18px}}
 </style>
 </head>
 
@@ -1791,26 +1734,17 @@ footer {
 <div class="wrap">
 
 <div class="topbar">
-    <a class="brand" href="/" aria-label="SFAI Home">
+    <div class="brand">
         <div class="crown">♛</div>
-        <div class="brandname">SFAI <span>AI</span><small>SUPER FOOTBALL INTELLIGENCE</small></div>
-    </a>
-    <a class="app-live-chip" href="/live"><i class="app-live-dot"></i> LIVE CENTER</a>
+        <div class="brandname">
+            SUPER<br>
+            FOOTBALL <span>AI</span>
+        </div>
+    </div>
 </div>
 
-<nav class="legacy-nav">
-<a href="/prediction">⚽ Match Prediction</a>
-<a href="/multiple">📊 Multiple Matches</a>
-<a href="/team">📈 Team Form</a>
-<a href="/h2h">⚔️ Head To Head</a>
-<a href="/table">🏆 League Table</a>
-<a href="/finished">📋 Finished Matches</a>
-<a href="/fixtures">📅 Fixtures</a>
-<a href="/arena">🏟️ Prediction Arena</a>
-<a href="/live">🔴 Live Scores</a>
-<a href="/history">🗂 History</a>
-<a href="/accuracy">🎯 Accuracy</a>
-<a href="/intelligence">🧠 Intelligence</a>
+<nav aria-label="Primary app navigation">
+<a href="/">Home</a><a href="/live">Live</a><a href="/prediction">Predictions</a><a href="/accuracy">Analytics</a><a href="/profile">Profile</a>
 </nav>
 
 {% if error %}
@@ -1822,68 +1756,68 @@ footer {
 {% endif %}
 
 {% if page == "home" %}
-<section class="app-hero">
-  <div class="app-eyebrow">♛ SFAI FOOTBALL INTELLIGENCE</div>
-  <h1>SMART PREDICTIONS.<br><span>BIGGER VICTORY.</span></h1>
-  <p>LIVE FOOTBALL DATA · AI ANALYSIS · GLOBAL LEAGUES</p>
-  <div class="app-hero-actions">
-    <a href="/prediction">⚡ OPEN AI PREDICTIONS</a>
-    <a class="secondary" href="/fixtures">📅 UPCOMING FIXTURES</a>
-  </div>
-</section>
-
-<div class="app-stat-grid">
-  <div class="app-stat"><strong>{{ home_stats.leagues }}+</strong><span>Competitions</span></div>
-  <div class="app-stat"><strong>{{ home_stats.evaluated }}</strong><span>Verified Matches</span></div>
-  <div class="app-stat"><strong>{{ home_stats.accuracy }}{% if home_stats.accuracy != '—' %}%{% endif %}</strong><span>1X2 Accuracy</span></div>
-</div>
-
-<div class="app-section-head"><h2>⚡ Quick Access</h2><a href="/intelligence">All Intelligence →</a></div>
-<div class="app-quick-grid">
-  <a class="app-quick" href="/prediction"><span class="ico">🧠</span><b>AI Prediction</b></a>
-  <a class="app-quick" href="/live"><span class="ico">🔴</span><b>Live Scores</b></a>
-  <a class="app-quick" href="/fixtures"><span class="ico">📅</span><b>Fixtures</b></a>
-  <a class="app-quick" href="/table"><span class="ico">🏆</span><b>League Tables</b></a>
-  <a class="app-quick" href="/multiple"><span class="ico">📊</span><b>Multiple</b></a>
-  <a class="app-quick" href="/team"><span class="ico">📈</span><b>Team Form</b></a>
-  <a class="app-quick" href="/arena"><span class="ico">🎮</span><b>Prediction Arena</b></a>
-  <a class="app-quick" href="/accuracy"><span class="ico">🎯</span><b>Accuracy</b></a>
-</div>
-
-<div class="app-section-head"><h2>🔴 Live Match Center</h2><a href="/live">See all →</a></div>
-<div id="sfaiHomeLiveStatus" class="loading">Connecting to live scores…</div>
-<div id="sfaiHomeLive" class="app-live-preview"></div>
-
-<div class="app-section-head"><h2>🔥 Upcoming Matches</h2><a href="/fixtures">See all →</a></div>
-<div id="sfaiHomeFixtureStatus" class="loading">Loading fixtures…</div>
-<div id="sfaiHomeFixtures" class="app-match-list"></div>
-<div class="app-swipe-hint">SWIPE LEFT OR RIGHT TO MOVE BETWEEN MAIN APP SECTIONS</div>
+<section class="dash-hero">
+ <div class="dash-kicker">⚡ FOOTBALL INTELLIGENCE, REDEFINED</div>
+ <h1>SUPER FOOTBALL <em>AI</em></h1>
+ <p>SMART PREDICTIONS • BIGGER VICTORY<br>Real football data. Clear match intelligence.</p>
+ </section>
+ <div class="dash-stats">
+  <div class="dash-stat"><b>42+</b><span>LEAGUES</span></div>
+  <div class="dash-stat"><b>AI</b><span>MATCH ANALYSIS</span></div>
+  <div class="dash-stat"><b>24/7</b><span>FOOTBALL DATA</span></div>
+ </div>
+ <div class="section-head"><h2>⚡ Quick Access</h2><a href="/intelligence">GLOBAL INTELLIGENCE →</a></div>
+ <div class="quick-grid">
+  <a class="quick-link" href="/prediction"><i>⚽</i><span>Match Prediction<small>Deep AI analysis</small></span></a>
+  <a class="quick-link" href="/multiple"><i>📊</i><span>Multiple Matches<small>Analyze fixtures</small></span></a>
+  <a class="quick-link" href="/team"><i>📈</i><span>Team Form<small>Recent performance</small></span></a>
+  <a class="quick-link" href="/h2h"><i>⚔️</i><span>Head to Head<small>Compare teams</small></span></a>
+  <a class="quick-link" href="/table"><i>🏆</i><span>League Tables<small>Standings & points</small></span></a>
+  <a class="quick-link" href="/arena"><i>🏟️</i><span>Prediction Arena<small>Compete & compare</small></span></a>
+ </div>
+ <div class="section-head"><h2><span class="live-pill"><span class="live-dot"></span> LIVE MATCH CENTER</span></h2><a href="/live">VIEW ALL →</a></div>
+ <div class="app-panel"><div id="homeLiveStatus" class="small">Checking live matches…</div><div id="homeLiveMatches"></div></div>
+ <div class="section-head"><h2>📅 Upcoming Matches</h2><a href="/fixtures">SEE ALL →</a></div>
+ <div class="app-panel"><div id="homeFixtureStatus" class="small">Loading fixtures…</div><div id="homeFixtures"></div></div>
+ <div class="section-head"><h2>🏆 More from SFAI</h2></div>
+ <div class="quick-grid">
+  <a class="quick-link" href="/accuracy"><i>🎯</i><span>Accuracy<small>Verified performance</small></span></a>
+  <a class="quick-link" href="/history"><i>🗂️</i><span>History<small>Saved predictions</small></span></a>
+  <a class="quick-link" href="/notifications"><i>🔔</i><span>Notifications<small>Personal alerts</small></span></a>
+  <a class="quick-link" href="/profile"><i>👤</i><span>Profile<small>App preferences</small></span></a>
+ </div>
+ <script>
+ (async()=>{
+  const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const team=(name,logo)=>`<div class="dash-team">${logo?`<img src="${safe(logo)}" alt="" loading="lazy" onerror="this.style.display='none'">`:'<div style="font-size:26px">⚽</div>'}${safe(name)}</div>`;
+  try{const r=await fetch('/api/live');const d=await r.json();const box=document.getElementById('homeLiveMatches');const st=document.getElementById('homeLiveStatus');if(!r.ok)throw Error(d.error||'Live service unavailable');const ms=(d.matches||[]).slice(0,3);st.textContent=ms.length?`${ms.length} live match(es) currently available`:'No live matches at the moment';box.innerHTML=ms.map(m=>`<div class="dash-match">${team(m.home,m.home_logo)}<div class="dash-vs">${safe(m.home_score??m.score?.home??'–')} : ${safe(m.away_score??m.score?.away??'–')}<small>🔴 LIVE</small></div>${team(m.away,m.away_logo)}</div>`).join('')}catch(e){document.getElementById('homeLiveStatus').textContent='Live scores are temporarily unavailable.'}
+  try{const r=await fetch('/api/fixtures');const d=await r.json();if(!r.ok)throw Error();const ms=(d.matches||[]).slice(0,4);document.getElementById('homeFixtureStatus').textContent=ms.length?`${ms.length} upcoming fixture(s) preview`:'No upcoming fixtures returned right now';document.getElementById('homeFixtures').innerHTML=ms.map(m=>`<div class="dash-match">${team(m.home,m.home_logo)}<div class="dash-vs">VS<small>${safe(m.date||'Kickoff TBD')}</small></div>${team(m.away,m.away_logo)}</div>`).join('')}catch(e){document.getElementById('homeFixtureStatus').textContent='Upcoming fixtures are temporarily unavailable.'}
+ })();
+ </script>
 
 {% elif page == "profile" %}
-<div class="app-page-title"><div class="eyebrow">SFAI PERSONAL SPACE</div><h1>Profile & Settings</h1><p>Manage your app preferences on this device.</p></div>
-<div class="profile-panel">
-  <div class="profile-row"><div class="profile-avatar">⚽</div><div><b style="font-size:17px">SFAI User</b><div class="small">Football Fan · Personal Device Profile</div><div class="small" style="color:#ffd34f">♛ SFAI Member</div></div></div>
+<div class="app-panel"><h2>⚙️ Profile & Settings</h2><div class="profile-row"><div class="profile-avatar">👤</div><div><b>SFAI User</b><div class="small">Football Fan • Personal settings are stored on this device</div></div></div>
+ <div class="setting-row"><span>🔔 Notification Settings</span><a href="/notifications" style="color:#00c8ff">OPEN →</a></div>
+ <div class="setting-row"><span>🌐 Language</span><b>English</b></div>
+ <div class="setting-row"><span>⭐ Favorite Teams</span><a href="/team" style="color:#00c8ff">MANAGE →</a></div>
+ <div class="setting-row"><span>🕘 Prediction History</span><a href="/history" style="color:#00c8ff">OPEN →</a></div>
+ <div class="setting-row"><span>🎯 Accuracy Center</span><a href="/accuracy" style="color:#00c8ff">OPEN →</a></div>
+ <div class="setting-row"><span>ℹ️ About SFAI</span><b>Version 43</b></div>
 </div>
-<div class="card">
-  <h3 style="margin-top:3px">⭐ Favorite Team</h3>
-  <label for="sfaiFavoriteTeam">Your favorite club</label>
-  <input id="sfaiFavoriteTeam" type="text" maxlength="70" placeholder="Enter your favorite team">
-  <button id="sfaiSaveFavorite" type="button">SAVE FAVORITE TEAM</button>
-  <p id="sfaiFavoriteStatus" class="small" role="status">Saved only on this device.</p>
+
+{% elif page == "notifications" %}
+<div class="app-panel"><h2>🔔 Notification Settings</h2><p class="small">Choose the alerts you want on this device. Browser permission is required for system notifications. Settings are saved locally.</p>
+ <div class="setting-row"><label for="nUpcoming">⚽ Upcoming match reminder <small class="small">(within 24 hours)</small></label><input id="nUpcoming" type="checkbox"></div>
+ <div class="setting-row"><label for="n15">⏱ 15-minute kickoff alert</label><input id="n15" type="checkbox"></div>
+ <div class="setting-row"><label for="nLive">🔴 Match starting / live alert</label><input id="nLive" type="checkbox"></div>
+ <div class="setting-row"><label for="nPrediction">🧠 Prediction updates</label><input id="nPrediction" type="checkbox"></div>
+ <div class="setting-row"><label for="nLeague">🏆 Important league matches</label><input id="nLeague" type="checkbox"></div>
+ <div class="setting-row"><label for="nConfidence">🎯 High-confidence predictions (70+)</label><input id="nConfidence" type="checkbox"></div>
+ <button type="button" id="saveAlerts">SAVE NOTIFICATION SETTINGS</button><p id="alertStatus" class="small" role="status"></p>
 </div>
-<div class="card">
-  <h3 style="margin-top:3px">⚙️ App Controls</h3>
-  <a class="profile-action" href="#" id="sfaiOpenNotifications"><span>🔔 Notification Settings</span><span>OPEN →</span></a>
-  <a class="profile-action" href="#" id="sfaiProfileInstall"><span>📲 Install SFAI App</span><span>INSTALL →</span></a>
-  <a class="profile-action" href="/history"><span>🗂 Prediction History</span><span>OPEN →</span></a>
-  <a class="profile-action" href="/arena"><span>🏆 Prediction Arena</span><span>OPEN →</span></a>
-  <a class="profile-action" href="/accuracy"><span>📊 My Performance</span><span>VIEW →</span></a>
-</div>
-<div class="card">
-  <h3 style="margin-top:3px">About SFAI</h3>
-  <p class="small">SFAI — SUPER FOOTBALL AI combines football data, statistical models and verified performance tracking. Predictions are estimates, not guarantees.</p>
-  <a href="/intelligence" class="btn">OPEN SFAI INTELLIGENCE</a>
-</div>
+<script>
+(()=>{const ids=['nUpcoming','n15','nLive','nPrediction','nLeague','nConfidence'];const key='sfai_notification_preferences_v1';let saved={};try{saved=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}ids.forEach(id=>document.getElementById(id).checked=!!saved[id]);document.getElementById('saveAlerts').addEventListener('click',async()=>{const prefs={};ids.forEach(id=>prefs[id]=document.getElementById(id).checked);localStorage.setItem(key,JSON.stringify(prefs));const any=ids.some(id=>prefs[id]);if(any&&'Notification'in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}document.getElementById('alertStatus').textContent='Preferences saved on this device. Background alerts require a supported notification service and permission.';});})();
+</script>
 
 {% elif page == "predict" %}
 
@@ -2332,7 +2266,7 @@ Form sample: {{prediction.home_played}} home-team matches, {{prediction.away_pla
   {% else %}
     <p class="small">No saved predictions yet. Analyze a match on the home page to populate this section.</p>
   {% endif %}
-  <a href="/prediction">Open Match Prediction →</a>
+  <a href="/">Open Match Prediction →</a>
 </div>
 
 <div class="card">
@@ -2634,17 +2568,11 @@ Verify fixtures and results with official sources.
 {% endif %}
 
 <footer>
-SFAI · SUPER FOOTBALL AI<br>
-SMART PREDICTIONS • BIGGER VICTORY
+SUPER FOOTBALL AI<br>
+SMART PREDICTIONS • BIGGER VICTORY<br>
+POWERED BY AI • FOR FOOTBALL FANS
 </footer>
 </div>
-<nav class="app-bottom-nav" aria-label="Main app navigation">
-  <a href="/" class="{% if page == 'home' %}active{% endif %}" {% if page == 'home' %}aria-current="page"{% endif %}><span class="ico">⌂</span><span>Home</span></a>
-  <a href="/live" class="{% if page == 'live' %}active{% endif %}" {% if page == 'live' %}aria-current="page"{% endif %}><span class="ico">◉</span><span>Live</span></a>
-  <a href="/prediction" class="{% if page == 'predict' or page == 'multiple' %}active{% endif %}" {% if page == 'predict' %}aria-current="page"{% endif %}><span class="ico">⚽</span><span>Predictions</span></a>
-  <a href="/intelligence" class="{% if page == 'intelligence' or page == 'accuracy' %}active{% endif %}" {% if page == 'intelligence' %}aria-current="page"{% endif %}><span class="ico">▥</span><span>Analytics</span></a>
-  <a href="/profile" class="{% if page == 'profile' %}active{% endif %}" {% if page == 'profile' %}aria-current="page"{% endif %}><span class="ico">♙</span><span>Profile</span></a>
-</nav>
 
 <script>
 let fixtureData=[];
@@ -3150,91 +3078,6 @@ document.addEventListener("DOMContentLoaded",()=>{
 
 });
 if(document.getElementById('fixtureList')){loadFixtures(false);setInterval(()=>loadFixtures(false),300000);}
-
-// SFAI UPDATE 43 — fast app navigation and live Home dashboard.
-(function(){
-  const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-  const homeLive = document.getElementById("sfaiHomeLive");
-  const homeLiveStatus = document.getElementById("sfaiHomeLiveStatus");
-  const homeFixtures = document.getElementById("sfaiHomeFixtures");
-  const homeFixtureStatus = document.getElementById("sfaiHomeFixtureStatus");
-  const renderHomeMatch = match => {
-    const homeLogo = match.home_logo ? '<img loading="lazy" src="'+esc(match.home_logo)+'" alt="">' : '<div style="font-size:25px">⚽</div>';
-    const awayLogo = match.away_logo ? '<img loading="lazy" src="'+esc(match.away_logo)+'" alt="">' : '<div style="font-size:25px">⚽</div>';
-    const date = match.date ? new Date(match.date) : null;
-    const time = date && !Number.isNaN(date.getTime()) ? date.toLocaleString([], {weekday:"short",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}) : "Kickoff TBC";
-    return '<article class="app-match-card"><div class="app-match-meta"><span>'+esc(match.league || "Football")+'</span><span>'+esc(match.status || "Scheduled")+'</span></div><div class="app-match-teams"><div class="app-match-side">'+homeLogo+'<span>'+esc(match.home)+'</span></div><div class="app-match-vs">VS</div><div class="app-match-side">'+awayLogo+'<span>'+esc(match.away)+'</span></div></div><div class="app-match-time">'+esc(time)+'</div></article>';
-  };
-  async function loadHomeFixtures(){
-    if(!homeFixtures || !homeFixtureStatus)return;
-    try{
-      const response=await fetch('/api/fixtures',{credentials:'same-origin'});
-      if(!response.ok)throw new Error('Fixture feed '+response.status);
-      const data=await response.json();
-      const list=(Array.isArray(data.matches)?data.matches:[]).slice(0,4);
-      homeFixtureStatus.textContent=list.length ? 'NEXT FIXTURES · '+list.length+' MATCHES' : 'No upcoming fixtures are available right now.';
-      homeFixtures.innerHTML=list.length?list.map(renderHomeMatch).join(''):'<div class="app-empty">Fixtures will appear here when the data provider publishes them.</div>';
-    }catch(error){homeFixtureStatus.textContent='Fixture feed temporarily unavailable.';homeFixtures.innerHTML='<div class="app-empty">Please try again later or open Fixtures.</div>';}
-  }
-  async function loadHomeLive(){
-    if(!homeLive || !homeLiveStatus)return;
-    try{
-      const response=await fetch('/api/live',{credentials:'same-origin'});
-      const data=await response.json();
-      if(!response.ok)throw new Error('Live feed unavailable');
-      const list=(Array.isArray(data.matches)?data.matches:[]).slice(0,3);
-      homeLiveStatus.textContent=list.length?'LIVE NOW · '+list.length+' MATCHES':'No live matches detected right now.';
-      homeLive.innerHTML=list.length?list.map(match=>'<div class="app-live-row"><strong>'+esc(match.home)+'</strong><span class="app-live-score">'+esc(match.home_score)+' – '+esc(match.away_score)+'</span><strong>'+esc(match.away)+'</strong><span style="color:#ff6878;font-size:9px">'+esc(match.status||'LIVE')+'</span></div>').join(''):'<div class="app-empty">No live matches at this moment. Check upcoming fixtures instead.</div>';
-    }catch(error){homeLiveStatus.textContent='Live scores are temporarily unavailable.';homeLive.innerHTML='<div class="app-empty">Open Live Center to refresh match data.</div>';}
-  }
-  if(homeFixtures){loadHomeFixtures();setInterval(loadHomeFixtures,300000);}
-  if(homeLive){loadHomeLive();setInterval(loadHomeLive,45000);}
-
-  const favoriteInput=document.getElementById('sfaiFavoriteTeam');
-  const favoriteSave=document.getElementById('sfaiSaveFavorite');
-  const favoriteStatus=document.getElementById('sfaiFavoriteStatus');
-  if(favoriteInput){try{favoriteInput.value=localStorage.getItem('sfai_favorite_team_v1')||'';}catch(e){}}
-  if(favoriteSave && favoriteInput){favoriteSave.addEventListener('click',()=>{
-    const value=favoriteInput.value.trim();
-    if(!value){if(favoriteStatus)favoriteStatus.textContent='Enter a team name first.';return;}
-    try{localStorage.setItem('sfai_favorite_team_v1',value);if(favoriteStatus)favoriteStatus.textContent='Saved: '+value+' ✓';}
-    catch(e){if(favoriteStatus)favoriteStatus.textContent='Unable to save on this device.';}
-  });}
-  const openNotifications=document.getElementById('sfaiOpenNotifications');
-  if(openNotifications)openNotifications.addEventListener('click',event=>{
-    event.preventDefault();const panel=document.getElementById('sfaiNotifyPanel');
-    if(panel){panel.style.display='block';panel.scrollIntoView({behavior:'smooth',block:'center'});}
-  });
-  const profileInstall=document.getElementById('sfaiProfileInstall');
-  if(profileInstall)profileInstall.addEventListener('click',event=>{
-    event.preventDefault();const bar=document.getElementById('sfaiInstallBar');
-    if(bar){bar.style.display='flex';bar.scrollIntoView({behavior:'smooth',block:'center'});}
-    else alert('Use your browser menu and choose Add to Home Screen to install SFAI.');
-  });
-
-  // Horizontal swipe moves only between the five primary app areas.
-  const tabs=['/','/live','/prediction','/intelligence','/profile'];
-  const current=location.pathname;
-  let active=tabs.indexOf(current);
-  if(current==='/accuracy')active=3;
-  if(current==='/multiple'||current==='/team'||current==='/h2h'||current==='/table'||current==='/finished'||current==='/fixtures'||current==='/arena'||current==='/prediction')active=2;
-  if(active<0)active=0;
-  let startX=0,startY=0;
-  document.addEventListener('touchstart',event=>{
-    const target=event.target;
-    if(target.closest('input,textarea,select,button,a,form,.app-bottom-nav,.fixture-match'))return;
-    const touch=event.changedTouches[0];startX=touch.clientX;startY=touch.clientY;
-  },{passive:true});
-  document.addEventListener('touchend',event=>{
-    if(!startX&&!startY)return;
-    const touch=event.changedTouches[0],dx=touch.clientX-startX,dy=touch.clientY-startY;
-    startX=0;startY=0;
-    if(Math.abs(dx)<75||Math.abs(dx)<Math.abs(dy)*1.35)return;
-    const next=Math.max(0,Math.min(tabs.length-1,active+(dx<0?1:-1)));
-    if(next!==active)location.href=tabs[next];
-  },{passive:true});
-})();
-
 </script>
 </body>
 </html>
@@ -5963,33 +5806,12 @@ def render(page, **kwargs):
 # MAIN MATCH PREDICTION
 # ============================================================
 
-@app.route("/home")
-def home_dashboard():
-    return redirect(url_for("index"), code=302)
-
-
-@app.route("/profile")
-def profile_page():
-    return render("profile")
-
-
-@app.route("/", methods=["GET", "POST"])
+@app.route("/", methods=["GET"])
 @app.route("/prediction", methods=["GET", "POST"])
 def index():
 
     if request.method == "GET" and request.path == "/":
-        history = load_history()
-        evaluated = [item for item in history if item.get("evaluated")]
-        if evaluated:
-            correct = sum(1 for item in evaluated if item.get("result_correct"))
-            accuracy_label = str(round(correct / len(evaluated) * 100, 1))
-        else:
-            accuracy_label = "—"
-        return render("home", home_stats={
-            "leagues": len(COMPETITIONS),
-            "evaluated": len(evaluated),
-            "accuracy": accuracy_label,
-        })
+        return render("home")
 
     comp = request.form.get(
         "competition",
@@ -6081,6 +5903,16 @@ def index():
         error=err,
         message=message
     )
+
+
+@app.route("/profile")
+def sfai_profile():
+    return render("profile")
+
+
+@app.route("/notifications")
+def sfai_notifications():
+    return render("notifications")
 
 
 # ============================================================
