@@ -1692,7 +1692,7 @@ body{background:#020817;color:#f5f8ff;font-family:Inter,Arial,sans-serif;padding
 .brand{gap:10px}.crown{font-size:37px;text-shadow:0 0 18px #ffd21f88}.brandname{font-size:18px;letter-spacing:.7px}
 .hero{display:none}
 nav{display:none}
-.app-bottom{position:fixed;z-index:999;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:8px 5px calc(8px + env(safe-area-inset-bottom));background:rgba(3,11,28,.97);border-top:1px solid #14519a;box-shadow:0 -8px 28px #0009;backdrop-filter:blur(16px)}
+.app-bottom{position:fixed;z-index:999;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(6,1fr);gap:2px;padding:8px 5px calc(8px + env(safe-area-inset-bottom));background:rgba(3,11,28,.97);border-top:1px solid #14519a;box-shadow:0 -8px 28px #0009;backdrop-filter:blur(16px)}
 .app-bottom a{color:#91a9ca;text-decoration:none;text-align:center;font-size:10px;font-weight:800;padding:5px 1px;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:3px}
 .app-bottom a span{font-size:20px;line-height:1.2}.app-bottom a.active{color:#ffd21f;background:#10294b}
 .dash-hero{position:relative;overflow:hidden;border:1px solid #1685ff;border-radius:23px;min-height:225px;padding:22px 18px;background:linear-gradient(90deg,#03112b 0%,rgba(3,17,43,.88) 45%,rgba(3,17,43,.22) 100%),url('https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=1200&q=85') center/cover;box-shadow:0 12px 34px #006dff30}
@@ -1707,6 +1707,38 @@ nav{display:none}
 .ring-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ring-stat{text-align:center;background:#07162e;border:1px solid #1c4778;border-radius:13px;padding:12px 4px}.ring{width:68px;height:68px;margin:0 auto 7px;border-radius:50%;display:grid;place-items:center;font-weight:1000;font-size:15px;border:5px solid #08d66a;box-shadow:0 0 13px #08d66a44}.ring.blue{border-color:#00baff;box-shadow:0 0 13px #00baff44}.ring.red{border-color:#ff3455;box-shadow:0 0 13px #ff345544}.ring-stat small{color:#a8c0de;font-size:10px}
 @media(min-width:700px){.wrap{max-width:1050px}.dash-hero{min-height:300px;padding:32px}.dash-hero h1{font-size:46px}.quick-grid{grid-template-columns:repeat(3,1fr)}.app-bottom{max-width:760px;left:50%;transform:translateX(-50%);border:1px solid #14519a;border-bottom:0;border-radius:16px 16px 0 0}}
 @media(max-width:370px){.dash-hero h1{font-size:27px}.ring{width:58px;height:58px;font-size:13px}.dash-stat b{font-size:18px}}
+
+/* SFAI UPDATE 43 — FINAL DESIGN SYSTEM: six-screen mobile experience */
+body{background:radial-gradient(ellipse at 50% -10%,#123c7b 0,#030b1c 42%,#010611 100%);padding-bottom:105px}
+body:has(.home-hero) .topbar{display:none}
+.wrap{max-width:720px;padding:10px 13px 28px}
+.topbar{padding:9px 5px 13px}.brandname{font-size:18px}.crown{font-size:38px}
+.hero{display:none}nav[aria-label="Primary app navigation"]{display:none}
+.app-bottom{position:fixed;z-index:999;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;padding:8px 7px calc(8px + env(safe-area-inset-bottom));background:rgba(2,9,24,.97);border-top:1px solid #1765b7;box-shadow:0 -8px 30px #000b;backdrop-filter:blur(18px)}
+.app-bottom a{color:#91aacb;text-decoration:none;text-align:center;font-size:9px;letter-spacing:.35px;font-weight:900;padding:5px 1px;border-radius:11px;display:flex;flex-direction:column;align-items:center;gap:3px}.app-bottom a span{font-size:21px;line-height:1.1}.app-bottom a.active{color:#ffd52b;background:linear-gradient(180deg,#123764,#0a1c36);box-shadow:inset 0 0 0 1px #1a5c9b}
+#sfaiNotifyWidget{bottom:92px!important;right:12px!important}#sfaiNotifyOpen{box-shadow:0 5px 22px #000b,0 0 0 3px #087cff22}
+.home-hero{position:relative;overflow:hidden;min-height:360px;border:1px solid #167be0;border-radius:23px;padding:17px 17px 14px;background:linear-gradient(180deg,rgba(3,14,36,.28),rgba(2,10,26,.93)),url('https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=1200&q=85') center/cover;box-shadow:0 12px 35px #006dff32}
+
+.global-board-home-link{display:flex;align-items:center;gap:12px;margin:13px 0 17px;padding:15px 14px;border:1px solid #1689d5;border-radius:16px;text-decoration:none;color:#f5fbff;background:linear-gradient(115deg,#102e58,#07516a 65%,#12345b);box-shadow:0 8px 24px #007dff24;position:relative;overflow:hidden}
+.global-board-home-link:after{content:"";position:absolute;inset:0;transform:translateX(-120%);background:linear-gradient(100deg,transparent,#ffffff13,transparent);animation:sfaiBoardShimmer 5s infinite}
+@keyframes sfaiBoardShimmer{0%,65%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+.gbh-icon{font-size:28px}.gbh-copy{display:flex;flex-direction:column;gap:4px;min-width:0}.gbh-copy b{font-size:13px;letter-spacing:.5px;color:#75e7ff}.gbh-copy small{font-size:10px;color:#c0d5ee}.gbh-arrow{margin-left:auto;font-size:23px;color:#ffd52b}
+.home-hero:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 65%,#087cff35,transparent 55%),linear-gradient(90deg,#06142e99,#06142e22,#06142e99);pointer-events:none}
+.home-hero-top,.home-tagline,.hero-player-art,.hero-bottom-copy{position:relative;z-index:1}.home-hero-top{display:flex;align-items:center;gap:9px}.home-brand-mark{font-size:36px;color:#ffd21f;text-shadow:0 0 18px #ffd21f88}.home-brand-title{font-size:27px;font-weight:1000;letter-spacing:1px;font-style:italic}.home-brand-sub{font-size:10px;letter-spacing:1.1px;font-weight:900;color:#dbeaff}.hero-bell{margin-left:auto;color:#fff;text-decoration:none;font-size:24px;padding:8px}.home-tagline{text-align:center;color:#ffe12d;font-size:12px;letter-spacing:1.4px;font-weight:1000;margin-top:13px}.home-tagline i{color:#fff;font-style:normal}.hero-player-art{height:195px;margin:7px -8px 0;background:linear-gradient(180deg,#0b2e5c88,#06152b33),url('https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1000&q=85') center 38%/cover no-repeat;mix-blend-mode:screen;opacity:.96;mask-image:linear-gradient(to bottom,#000 0%,#000 68%,transparent 100%);-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 68%,transparent 100%)}
+.hero-bottom-copy{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;font-size:10px;font-weight:1000;letter-spacing:.7px;color:#8deaff;margin-top:-2px}.hero-bottom-copy b{color:#ffd52b}
+.home-stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 21px}.home-stat{min-width:0;text-decoration:none;text-align:center;padding:13px 5px 11px;border-radius:14px;border:1px solid #1b5b9d;background:linear-gradient(145deg,#102e56,#07162e);box-shadow:inset 0 1px #ffffff12}.home-stat strong{display:block;font-size:22px;color:#fff;font-weight:1000}.home-stat small{display:block;margin-top:4px;color:#a9c7e8;font-size:9px;font-weight:900;letter-spacing:.7px}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin:19px 2px 10px}.section-head h2{font-size:16px;margin:0;font-weight:1000}.section-head>a{font-size:10px;color:#00c8ff;text-decoration:none;font-weight:1000;letter-spacing:.4px}
+.feature-match-card,.live-preview-card,.live-screen-card,.settings-card{background:linear-gradient(145deg,#0b2141,#061329);border:1px solid #1c548b;border-radius:17px;padding:13px;box-shadow:0 8px 24px #0005}.feature-match-meta,.live-screen-top{display:flex;justify-content:space-between;gap:8px;color:#9fc4e8;font-size:9px;font-weight:900;letter-spacing:.7px}.feature-match-meta span:first-child{color:#ffd52b}.feature-match-body{display:grid;grid-template-columns:minmax(0,1fr) 65px minmax(0,1fr);align-items:center;gap:5px;min-height:110px}.featured-team{text-align:center;min-width:0;color:#f4f8ff;font-size:12px}.featured-team img{width:48px;height:48px;display:block;object-fit:contain;margin:0 auto 7px;filter:drop-shadow(0 3px 6px #0008)}.featured-team b{display:block;overflow-wrap:anywhere}.fallback-ball{display:block;font-size:37px;margin-bottom:5px}.featured-vs{text-align:center;font-size:20px;color:#ffd52b;font-weight:1000}.featured-vs small{display:block;color:#a8bfdc;font-size:9px;font-weight:600;margin-top:7px;line-height:1.35}.feature-loading{grid-column:1/-1;text-align:center;color:#9db6d4;font-size:12px;padding:18px 5px}.gold-cta{display:flex;justify-content:center;align-items:center;gap:9px;width:100%;border:0;border-radius:30px;padding:13px 15px;background:linear-gradient(100deg,#ffbf00,#ffe52c);color:#172033;text-decoration:none;font-size:12px;font-weight:1000;letter-spacing:.4px;box-shadow:0 5px 17px #ffcc0033;cursor:pointer}.gold-cta span{font-size:17px}.home-tools-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.home-tool{display:flex;align-items:center;gap:9px;min-width:0;padding:12px 10px;border:1px solid #1b4776;border-radius:13px;background:linear-gradient(140deg,#102a4b,#08172d);color:#f4f8ff;text-decoration:none}.home-tool .tool-icon{font-size:22px}.home-tool span:nth-child(2){min-width:0;flex:1}.home-tool b{display:block;font-size:11px}.home-tool small{display:block;color:#91accb;font-size:9px;margin-top:4px}.home-tool>i{font-style:normal;color:#64dfff;font-size:20px}.live-preview-row{display:grid;grid-template-columns:minmax(0,1fr) 62px minmax(0,1fr);align-items:center;gap:4px;padding:9px 0;border-bottom:1px solid #1b3554}.live-preview-row:last-child{border-bottom:0}.live-preview-row>strong{text-align:center;color:#fff;font-size:15px}.live-preview-row .featured-team{font-size:10px}.live-preview-row .featured-team img{width:27px;height:27px;margin-bottom:4px}.home-bottom-links{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:14px 0}.home-bottom-links a{text-align:center;text-decoration:none;color:#b8d4f3;font-size:10px;font-weight:800;background:#0b1d36;border:1px solid #1b416a;border-radius:10px;padding:11px 3px}
+.screen-heading{padding:8px 2px 14px}.screen-kicker{color:#ffd52b;font-size:10px;font-weight:1000;letter-spacing:1.4px}.screen-heading h1{font-size:25px;line-height:1.1;margin:7px 0;color:#fff}.screen-heading p{margin:0;color:#9db6d4;font-size:12px;line-height:1.5}.live-screen-top{margin-bottom:12px}.live-screen-top b{color:#ff6578;font-size:12px}.live-screen-top span{color:#91aac9;font-size:10px}.live-screen-list{margin-top:9px}.live-screen-list .live-match-card{padding:13px 8px;border-bottom:1px solid #203b5b}.live-match-card:last-child{border-bottom:0}.live-match-meta{display:flex;justify-content:space-between;color:#8da9ca;font-size:9px;margin-bottom:10px}.live-match-teams{display:grid;grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr);align-items:center;gap:4px}.live-match-teams .featured-team img{width:39px;height:39px}.live-score{text-align:center;font-size:22px;font-weight:1000;color:#fff}.live-score small{display:block;color:#ff667c;font-size:9px;margin-top:4px}.outline-action{width:100%;padding:11px;border:1px solid #1684d8;border-radius:11px;background:#0b2442;color:#75dfff;font-weight:900;font-size:11px}.live-disclaimer{padding:10px 4px}
+.live-detail-button{width:100%;margin:10px 0 0;padding:9px;border:1px solid #1b6aa7;border-radius:9px;background:#0b2442;color:#75dfff;font-size:10px;font-weight:900}.live-detail-content{padding:10px 2px 2px}.detail-title{display:block;color:#ffd52b;font-size:10px;letter-spacing:.7px;margin:9px 0}.detail-stat{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #1a3555;font-size:10px}.detail-stat span{color:#9eb8d7}.detail-lineup{padding:8px 0;border-bottom:1px solid #1a3555}.detail-lineup b,.detail-lineup small{display:block}.detail-lineup small{font-size:10px;color:#a9bfdc;line-height:1.5;margin-top:4px}
+.profile-hero{display:flex;align-items:center;gap:13px;padding:16px;border:1px solid #1764a8;border-radius:17px;background:linear-gradient(110deg,#063e7a,#0b1b37);margin:8px 0 13px}.profile-avatar{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(140deg,#03aaff,#0752b7);border:2px solid #8beaff;color:#06152a;font-size:34px}.profile-hero b{display:block;font-size:15px}.profile-hero small{display:block;color:#b4d4f2;font-size:9px;letter-spacing:1px;margin-top:5px}.profile-crown{margin-left:auto;color:#ffd52b;font-size:29px}.settings-card{padding:4px 13px}.settings-item{display:flex;align-items:center;gap:11px;min-height:66px;padding:10px 2px;border-bottom:1px solid #1c3556;text-decoration:none;color:#f2f7ff}.settings-item:last-child{border-bottom:0}.settings-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:#102f55;font-size:18px}.settings-item>span:nth-child(2){flex:1;min-width:0}.settings-item b{display:block;font-size:12px}.settings-item small{display:block;color:#91abc9;font-size:10px;margin-top:4px}.settings-item i{font-style:normal;color:#75dfff;font-size:22px}.settings-item select{width:auto;max-width:105px;padding:8px;font-size:11px}
+.notification-card{padding:5px 13px 14px}.notify-choice{display:flex;align-items:center;gap:10px;padding:13px 0;border-bottom:1px solid #1c3556}.notify-icon{width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;border-radius:11px;background:#102f55;font-size:18px}.notify-choice>span:nth-child(2){flex:1;min-width:0}.notify-choice b{display:block;font-size:12px}.notify-choice small{display:block;color:#91abc9;font-size:10px;line-height:1.35;margin-top:4px}.switch{position:relative;width:43px;height:24px;flex:0 0 43px}.switch input{opacity:0;width:0;height:0}.switch span{position:absolute;inset:0;background:#30435d;border:1px solid #58708e;border-radius:30px;transition:.2s}.switch span:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}.switch input:checked+span{background:#087cff;border-color:#45caff;box-shadow:0 0 12px #087cff66}.switch input:checked+span:before{transform:translateX(19px)}.notification-card .gold-cta{margin-top:15px}.notification-card #alertStatus{text-align:center;margin:10px 0 0}
+@media(min-width:700px){.wrap{max-width:760px}.home-hero{min-height:410px}.hero-player-art{height:235px}.app-bottom{max-width:520px;left:50%;transform:translateX(-50%);border:1px solid #14519a;border-bottom:0;border-radius:16px 16px 0 0}}
+
+.analytics-hero{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:12px;padding:17px;border:1px solid #1b548b;border-radius:17px;background:linear-gradient(140deg,#0d2d55,#061329);margin:10px 0 13px}.accuracy-donut{width:142px;height:142px;border-radius:50%;margin:auto;display:grid;place-items:center;background:conic-gradient(#14e76d calc(var(--rate)*1%),#183453 0);position:relative;box-shadow:0 0 22px #00e86b22}.accuracy-donut:before{content:"";position:absolute;inset:11px;border-radius:50%;background:#07162e}.accuracy-donut>div{position:relative;text-align:center}.accuracy-donut strong{display:block;font-size:26px}.accuracy-donut small{display:block;font-size:8px;color:#9db8d7;letter-spacing:.7px}.analytics-side{display:grid;grid-template-columns:1fr;gap:8px}.analytics-side>div{padding:8px 10px;border-left:2px solid #00bfff;background:#0b1d37;border-radius:0 9px 9px 0}.analytics-side b{display:block;font-size:19px;color:#fff}.analytics-side small{font-size:10px;color:#9eb8d7}.analytics-markets{padding:14px}.analytics-markets h3{margin:3px 0 14px}.market-performance{margin:13px 0}.market-performance>div:first-child{display:flex;justify-content:space-between;font-size:12px}.market-performance b{color:#76eaff}.market-performance small{font-size:9px;color:#8fa9c9}.market-track{height:7px;background:#1b3454;border-radius:9px;overflow:hidden;margin:7px 0 4px}.market-track i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#087cff,#00d7b0)}.analytics-actions{padding:14px}.score-input-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.score-input-grid label{font-size:11px}.prediction-section-title{display:flex;align-items:center;gap:9px;margin:20px 0 12px}.prediction-section-title>span{font-size:22px}.prediction-section-title h3{margin:0;font-size:16px}.prediction-section-title small{display:block;color:#8fa9c9;font-size:10px;margin-top:3px}.prediction-rings{margin:8px 0 17px}.prob-donut{width:76px;height:76px;margin:0 auto 7px;border-radius:50%;display:grid;place-items:center;position:relative;background:conic-gradient(var(--donut-color) calc(var(--value)*1%),#1a3455 0)}.prob-donut:before{content:"";position:absolute;inset:6px;border-radius:50%;background:#08182f}.prob-donut b{position:relative;font-size:14px}.prob-donut.green{--donut-color:#13df69}.prob-donut.blue{--donut-color:#00baff}.prob-donut.red{--donut-color:#ff405e}.ring-stat>strong{font-size:12px;display:block}.ring-stat>small{display:block;font-size:9px;letter-spacing:.7px}.goal-market-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 18px}.goal-market{padding:12px;border:1px solid #1c4778;border-radius:12px;background:#07172e}.goal-market small{display:block;color:#a4bddb;font-size:10px}.goal-market b{display:block;color:#3ef28a;font-size:20px;margin:5px 0}.goal-market .market-track{margin-bottom:0}
+
+@media(max-width:380px){.home-hero{min-height:325px;padding:13px}.hero-player-art{height:165px}.home-brand-title{font-size:24px}.home-stat strong{font-size:19px}.home-tool{padding:10px 7px;gap:7px}.home-tool b{font-size:10px}.screen-heading h1{font-size:22px}}
+
 </style>
 </head>
 
@@ -1756,73 +1788,78 @@ nav{display:none}
 {% endif %}
 
 {% if page == "home" %}
-<section class="dash-hero">
- <div class="dash-kicker">⚡ FOOTBALL INTELLIGENCE, REDEFINED</div>
- <h1>SUPER FOOTBALL <em>AI</em></h1>
- <p>SMART PREDICTIONS • BIGGER VICTORY<br>Real football data. Clear match intelligence.</p>
- </section>
- <div class="dash-stats">
-  <div class="dash-stat"><b>42+</b><span>LEAGUES</span></div>
-  <div class="dash-stat"><b>AI</b><span>MATCH ANALYSIS</span></div>
-  <div class="dash-stat"><b>24/7</b><span>FOOTBALL DATA</span></div>
- </div>
- <div class="section-head"><h2>⚡ Quick Access</h2><a href="/intelligence">GLOBAL INTELLIGENCE →</a></div>
- <div class="quick-grid">
-  <a class="quick-link" href="/prediction"><i>⚽</i><span>Match Prediction<small>Deep AI analysis</small></span></a>
-  <a class="quick-link" href="/multiple"><i>📊</i><span>Multiple Matches<small>Analyze fixtures</small></span></a>
-  <a class="quick-link" href="/team"><i>📈</i><span>Team Form<small>Recent performance</small></span></a>
-  <a class="quick-link" href="/h2h"><i>⚔️</i><span>Head to Head<small>Compare teams</small></span></a>
-  <a class="quick-link" href="/table"><i>🏆</i><span>League Tables<small>Standings & points</small></span></a>
-  <a class="quick-link" href="/arena"><i>🏟️</i><span>Prediction Arena<small>Compete & compare</small></span></a>
- </div>
- <div class="section-head"><h2><span class="live-pill"><span class="live-dot"></span> LIVE MATCH CENTER</span></h2><a href="/live">VIEW ALL →</a></div>
- <div class="app-panel"><div id="homeLiveStatus" class="small">Checking live matches…</div><div id="homeLiveMatches"></div></div>
- <div class="section-head"><h2>📅 Upcoming Matches</h2><a href="/fixtures">SEE ALL →</a></div>
- <div class="app-panel"><div id="homeFixtureStatus" class="small">Loading fixtures…</div><div id="homeFixtures"></div></div>
- <div class="section-head"><h2>🏆 More from SFAI</h2></div>
- <div class="quick-grid">
-  <a class="quick-link" href="/accuracy"><i>🎯</i><span>Accuracy<small>Verified performance</small></span></a>
-  <a class="quick-link" href="/history"><i>🗂️</i><span>History<small>Saved predictions</small></span></a>
-  <a class="quick-link" href="/notifications"><i>🔔</i><span>Notifications<small>Personal alerts</small></span></a>
-  <a class="quick-link" href="/profile"><i>👤</i><span>Profile<small>App preferences</small></span></a>
- </div>
- <script>
- (async()=>{
-  const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const team=(name,logo)=>`<div class="dash-team">${logo?`<img src="${safe(logo)}" alt="" loading="lazy" onerror="this.style.display='none'">`:'<div style="font-size:26px">⚽</div>'}${safe(name)}</div>`;
-  try{const r=await fetch('/api/live');const d=await r.json();const box=document.getElementById('homeLiveMatches');const st=document.getElementById('homeLiveStatus');if(!r.ok)throw Error(d.error||'Live service unavailable');const ms=(d.matches||[]).slice(0,3);st.textContent=ms.length?`${ms.length} live match(es) currently available`:'No live matches at the moment';box.innerHTML=ms.map(m=>`<div class="dash-match">${team(m.home,m.home_logo)}<div class="dash-vs">${safe(m.home_score??m.score?.home??'–')} : ${safe(m.away_score??m.score?.away??'–')}<small>🔴 LIVE</small></div>${team(m.away,m.away_logo)}</div>`).join('')}catch(e){document.getElementById('homeLiveStatus').textContent='Live scores are temporarily unavailable.'}
-  try{const r=await fetch('/api/fixtures');const d=await r.json();if(!r.ok)throw Error();const ms=(d.matches||[]).slice(0,4);document.getElementById('homeFixtureStatus').textContent=ms.length?`${ms.length} upcoming fixture(s) preview`:'No upcoming fixtures returned right now';document.getElementById('homeFixtures').innerHTML=ms.map(m=>`<div class="dash-match">${team(m.home,m.home_logo)}<div class="dash-vs">VS<small>${safe(m.date||'Kickoff TBD')}</small></div>${team(m.away,m.away_logo)}</div>`).join('')}catch(e){document.getElementById('homeFixtureStatus').textContent='Upcoming fixtures are temporarily unavailable.'}
- })();
- </script>
+<section class="home-hero">
+ <div class="home-hero-top"><div class="home-brand-mark">♛</div><div><div class="home-brand-title">SFAI</div><div class="home-brand-sub">SUPER FOOTBALL AI</div></div><a class="hero-bell" href="/notifications" aria-label="Notification settings">♧</a></div>
+ <div class="home-tagline">SMART PREDICTIONS <i>•</i> BIGGER VICTORY</div>
+ <div class="hero-player-art" role="img" aria-label="Football players in a stadium"></div>
+ <div class="hero-bottom-copy"><span>AI ANALYSIS</span><b>FOOTBALL DATA</b><span>GLOBAL INTELLIGENCE</span></div>
+</section>
+<div class="home-stat-row">
+ <a class="home-stat" href="/table"><strong>42+</strong><small>LEAGUES</small></a>
+ <a class="home-stat" href="/accuracy"><strong>AI</strong><small>ANALYSIS</small></a>
+ <a class="home-stat" href="/history"><strong>1.6K+</strong><small>MATCHES</small></a>
+</div>
+<div class="section-head"><h2>🔥 Upcoming Matches</h2><a href="/fixtures">SEE ALL →</a></div>
+<div class="feature-match-card">
+ <div class="feature-match-meta"><span>⚽ FEATURED FIXTURE</span><span id="homeFixtureLeague">GLOBAL</span></div>
+ <div id="homeFeaturedMatch" class="feature-match-body"><div class="feature-loading">Loading upcoming matches…</div></div>
+ <a id="homePredictLink" class="gold-cta" href="/prediction">VIEW PREDICTION <span>→</span></a>
+</div>
+<a href="/smart-board" class="global-board-home-link"><span class="gbh-icon">🧠</span><span class="gbh-copy"><b>SFAI GLOBAL AI BOARD</b><small>Global fixtures · Deep market analysis · AI intelligence</small></span><span class="gbh-arrow">→</span></a>
+<div class="section-head"><h2>⚡ SFAI Intelligence</h2><a href="/intelligence">EXPLORE →</a></div>
+<div class="home-tools-grid">
+ <a class="home-tool" href="/prediction"><span class="tool-icon">⚽</span><span><b>Match Prediction</b><small>Deep AI analysis</small></span><i>›</i></a>
+ <a class="home-tool" href="/multiple"><span class="tool-icon">📊</span><span><b>Multiple Matches</b><small>Compare fixtures</small></span><i>›</i></a>
+ <a class="home-tool" href="/team"><span class="tool-icon">📈</span><span><b>Team Form</b><small>Recent performance</small></span><i>›</i></a>
+ <a class="home-tool" href="/h2h"><span class="tool-icon">⚔️</span><span><b>Head to Head</b><small>Team comparison</small></span><i>›</i></a>
+</div>
+<div class="section-head"><h2><span class="live-pill"><span class="live-dot"></span> LIVE MATCH CENTER</span></h2><a href="/live">VIEW ALL →</a></div>
+<div class="live-preview-card"><div id="homeLiveStatus" class="small">Checking live matches…</div><div id="homeLiveMatches"></div></div>
+<div class="home-bottom-links"><a href="/accuracy">🎯 Accuracy</a><a href="/arena">🏟️ Prediction Arena</a><a href="/notifications">🔔 Alerts</a></div>
+<script>
+(async()=>{
+ const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const team=(name,logo)=>`<div class="featured-team">${logo?`<img src="${safe(logo)}" alt="" loading="lazy" onerror="this.style.display='none'">`:'<span class="fallback-ball">⚽</span>'}<b>${safe(name||'Team')}</b></div>`;
+ try{const r=await fetch('/api/fixtures',{headers:{'Accept':'application/json'}});const d=await r.json();if(!r.ok)throw Error();const ms=d.matches||[];const m=ms[0];const box=document.getElementById('homeFeaturedMatch');if(m){box.innerHTML=`${team(m.home,m.home_logo)}<div class="featured-vs">VS<small>${safe(m.date||'Kickoff TBD')}</small></div>${team(m.away,m.away_logo)}`;document.getElementById('homeFixtureLeague').textContent=safe(m.league||m.competition||'UPCOMING');}else{box.innerHTML='<div class="feature-loading">No upcoming fixture data is available right now.</div>';}}
+ catch(e){document.getElementById('homeFeaturedMatch').innerHTML='<div class="feature-loading">Fixtures are temporarily unavailable. Try again shortly.</div>';}
+ try{const r=await fetch('/api/live',{headers:{'Accept':'application/json'}});const d=await r.json();if(!r.ok)throw Error();const ms=(d.matches||[]).slice(0,2);document.getElementById('homeLiveStatus').textContent=ms.length?`${ms.length} live match(es) right now`:'No live matches at this moment';document.getElementById('homeLiveMatches').innerHTML=ms.map(m=>`<div class="live-preview-row">${team(m.home,m.home_logo)}<strong>${safe(m.home_score??'–')} : ${safe(m.away_score??'–')}</strong>${team(m.away,m.away_logo)}</div>`).join('');}
+ catch(e){document.getElementById('homeLiveStatus').textContent='Live scores are temporarily unavailable.';}
+})();
+</script>
 
 {% elif page == "profile" %}
-<div class="app-panel"><h2>⚙️ Profile & Settings</h2><div class="profile-row"><div class="profile-avatar">👤</div><div><b>SFAI User</b><div class="small">Football Fan • Personal settings are stored on this device</div></div></div>
- <div class="setting-row"><span>🔔 Notification Settings</span><a href="/notifications" style="color:#00c8ff">OPEN →</a></div>
- <div class="setting-row"><span>🌐 Language</span><b>English</b></div>
- <div class="setting-row"><span>⭐ Favorite Teams</span><a href="/team" style="color:#00c8ff">MANAGE →</a></div>
- <div class="setting-row"><span>🕘 Prediction History</span><a href="/history" style="color:#00c8ff">OPEN →</a></div>
- <div class="setting-row"><span>🎯 Accuracy Center</span><a href="/accuracy" style="color:#00c8ff">OPEN →</a></div>
- <div class="setting-row"><span>ℹ️ About SFAI</span><b>Version 43</b></div>
+<div class="screen-heading"><span class="screen-kicker">PERSONAL CONTROL</span><h1>Profile & Settings</h1><p>Manage your SFAI app preferences on this device.</p></div>
+<div class="profile-hero"><div class="profile-avatar">♟</div><div><b>SFAI User</b><small>FOOTBALL FAN</small></div><span class="profile-crown">♛</span></div>
+<div class="settings-card">
+ <a class="settings-item" href="/notifications"><span class="settings-icon">🔔</span><span><b>Notification Settings</b><small>Choose your match alerts</small></span><i>›</i></a>
+ <div class="settings-item"><span class="settings-icon">🌐</span><span><b>Language</b><small>App display language</small></span><select id="sfaiLanguage" aria-label="Language"><option value="en">English</option><option value="am">አማርኛ</option></select></div>
+ <a class="settings-item" href="/team"><span class="settings-icon">⭐</span><span><b>Favorite Teams</b><small>Manage team interests</small></span><i>›</i></a>
+ <a class="settings-item" href="/history"><span class="settings-icon">🕘</span><span><b>Prediction History</b><small>Review saved analysis</small></span><i>›</i></a>
+ <a class="settings-item" href="/accuracy"><span class="settings-icon">🎯</span><span><b>Performance Center</b><small>Verified model results</small></span><i>›</i></a>
+ <a class="settings-item" href="/intelligence"><span class="settings-icon">🧠</span><span><b>About SFAI</b><small>Global Football Intelligence · v43</small></span><i>›</i></a>
 </div>
+<script>(()=>{const el=document.getElementById('sfaiLanguage');try{el.value=localStorage.getItem('sfai_language')||'en';}catch(e){}el.addEventListener('change',()=>{try{localStorage.setItem('sfai_language',el.value)}catch(e){}});})();</script>
 
 {% elif page == "notifications" %}
-<div class="app-panel"><h2>🔔 Notification Settings</h2><p class="small">Choose the alerts you want on this device. Browser permission is required for system notifications. Settings are saved locally.</p>
- <div class="setting-row"><label for="nUpcoming">⚽ Upcoming match reminder <small class="small">(within 24 hours)</small></label><input id="nUpcoming" type="checkbox"></div>
- <div class="setting-row"><label for="n15">⏱ 15-minute kickoff alert</label><input id="n15" type="checkbox"></div>
- <div class="setting-row"><label for="nLive">🔴 Match starting / live alert</label><input id="nLive" type="checkbox"></div>
- <div class="setting-row"><label for="nPrediction">🧠 Prediction updates</label><input id="nPrediction" type="checkbox"></div>
- <div class="setting-row"><label for="nLeague">🏆 Important league matches</label><input id="nLeague" type="checkbox"></div>
- <div class="setting-row"><label for="nConfidence">🎯 High-confidence predictions (70+)</label><input id="nConfidence" type="checkbox"></div>
- <button type="button" id="saveAlerts">SAVE NOTIFICATION SETTINGS</button><p id="alertStatus" class="small" role="status"></p>
+<div class="screen-heading"><span class="screen-kicker">PERSONAL ALERTS</span><h1>Notification Settings</h1><p>Choose which football updates SFAI can notify you about.</p></div>
+<div class="settings-card notification-card">
+ <div class="notify-choice"><span class="notify-icon">⚽</span><span><b>Upcoming Match</b><small>Reminder up to 24 hours before kickoff</small></span><label class="switch"><input id="nUpcoming" type="checkbox"><span></span></label></div>
+ <div class="notify-choice"><span class="notify-icon">⏱️</span><span><b>15-Minute Alert</b><small>Before the match starts</small></span><label class="switch"><input id="n15" type="checkbox"><span></span></label></div>
+ <div class="notify-choice"><span class="notify-icon">🔴</span><span><b>Live Match Alert</b><small>When a match goes live</small></span><label class="switch"><input id="nLive" type="checkbox"><span></span></label></div>
+ <div class="notify-choice"><span class="notify-icon">🧠</span><span><b>Prediction Updates</b><small>When new analysis becomes available</small></span><label class="switch"><input id="nPrediction" type="checkbox"><span></span></label></div>
+ <div class="notify-choice"><span class="notify-icon">🏆</span><span><b>Important League Matches</b><small>Selected major competitions</small></span><label class="switch"><input id="nLeague" type="checkbox"><span></span></label></div>
+ <div class="notify-choice"><span class="notify-icon">🎯</span><span><b>High Confidence Alerts</b><small>Model confidence 70/100 or higher</small></span><label class="switch"><input id="nConfidence" type="checkbox"><span></span></label></div>
+ <button type="button" id="saveAlerts" class="gold-cta">SAVE MY ALERT SETTINGS</button><p id="alertStatus" class="small" role="status">Your choices are stored on this device.</p>
 </div>
 <script>
-(()=>{const ids=['nUpcoming','n15','nLive','nPrediction','nLeague','nConfidence'];const key='sfai_notification_preferences_v1';let saved={};try{saved=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}ids.forEach(id=>document.getElementById(id).checked=!!saved[id]);document.getElementById('saveAlerts').addEventListener('click',async()=>{const prefs={};ids.forEach(id=>prefs[id]=document.getElementById(id).checked);localStorage.setItem(key,JSON.stringify(prefs));const any=ids.some(id=>prefs[id]);if(any&&'Notification'in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}document.getElementById('alertStatus').textContent='Preferences saved on this device. Background alerts require a supported notification service and permission.';});})();
+(()=>{const ids=['nUpcoming','n15','nLive','nPrediction','nLeague','nConfidence'];const map={nUpcoming:'upcoming',n15:'soon',nLive:'live',nPrediction:'prediction',nLeague:'league',nConfidence:'confidence'};const key='sfai_notification_preferences_v2';let saved={};try{saved=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}ids.forEach(id=>document.getElementById(id).checked=!!saved[map[id]]);document.getElementById('saveAlerts').addEventListener('click',async()=>{const prefs={};ids.forEach(id=>prefs[map[id]]=document.getElementById(id).checked);try{localStorage.setItem(key,JSON.stringify(prefs));}catch(e){}const widgetMap={upcoming:'sfaiUpcomingToggle',soon:'sfaiSoonToggle',live:'sfaiLiveToggle',prediction:'sfaiPredictionToggle',league:'sfaiLeagueToggle',confidence:'sfaiConfidenceToggle'};Object.entries(widgetMap).forEach(([key,id])=>{const el=document.getElementById(id);if(el){el.checked=!!prefs[key];el.dispatchEvent(new Event('change',{bubbles:true}));}});const any=Object.values(prefs).some(Boolean);let status='Settings saved on this device.';if(any&&'Notification'in window&&Notification.permission==='default'){try{const permission=await Notification.requestPermission();status=permission==='granted'?'Settings saved. Browser notifications are permitted.':'Settings saved, but browser permission was not granted.';}catch(e){status='Settings saved. Notification permission could not be checked.';}}else if(any&&'Notification'in window&&Notification.permission==='denied'){status='Settings saved, but notifications are blocked in browser settings.';}else if(any){status='Settings saved. Alerts are active while SFAI is open; background delivery requires push-service configuration.';}document.getElementById('alertStatus').textContent=status;});})();
 </script>
 
 {% elif page == "predict" %}
 
+<div class="screen-heading"><span class="screen-kicker">SFAI BRAIN</span><h1>Match Prediction</h1><p>Choose two teams to generate a data-led match assessment.</p></div>
 <div class="card">
-<h2>⚽ Match Prediction</h2>
+<h2>⚽ Build Your Analysis</h2>
 
 <form method="post">
 <label>🏆 Select Competition</label>
@@ -1962,28 +1999,18 @@ nav{display:none}
 <p class="small"><b>Decision rule:</b> SFAI calculates its own probabilities from match data. Sports Mole reports are evidence for review, not copied predictions; unconfirmed injury or lineup claims do not automatically alter probabilities.</p>
 </div>
 
-<h3>📊 Match Outcome Probabilities</h3>
-
-{% for label,key in [('Home Win','home'),('Draw','draw'),('Away Win','away')] %}
-<div class="prob">
-<div class="prob-head">
-<span>{{label}}</span>
-<b>{{'%.1f'|format(prediction[key]*100)}}%</b>
+<div class="prediction-section-title"><span>📊</span><div><h3>Match Outcome Probabilities</h3><small>SFAI statistical model estimate</small></div></div>
+<div class="ring-grid prediction-rings">
+ <div class="ring-stat"><div class="prob-donut green" style="--value:{{'%.1f'|format(prediction.home*100)}}"><b>{{'%.1f'|format(prediction.home*100)}}%</b></div><strong>1</strong><small>HOME</small></div>
+ <div class="ring-stat"><div class="prob-donut blue" style="--value:{{'%.1f'|format(prediction.draw*100)}}"><b>{{'%.1f'|format(prediction.draw*100)}}%</b></div><strong>X</strong><small>DRAW</small></div>
+ <div class="ring-stat"><div class="prob-donut red" style="--value:{{'%.1f'|format(prediction.away*100)}}"><b>{{'%.1f'|format(prediction.away*100)}}%</b></div><strong>2</strong><small>AWAY</small></div>
 </div>
-<div class="bar">
-<div class="fill" style="width:{{prediction[key]*100}}%"></div>
-</div>
-</div>
+<div class="prediction-section-title"><span>⚽</span><div><h3>Goal Markets</h3><small>Probability estimates, not guarantees</small></div></div>
+<div class="goal-market-grid">
+{% for label,key in [('Over 1.5','over15'),('Over 2.5','over25'),('Over 3.5','over35'),('BTTS','btts')] %}
+<div class="goal-market"><small>{{label}}</small><b>{{'%.1f'|format(prediction[key]*100)}}%</b><div class="market-track"><i style="width:{{prediction[key]*100}}%"></i></div></div>
 {% endfor %}
-
-<h3>⚽ Goal Markets</h3>
-{% for label,key in [('Over 1.5 Goals','over15'),('Over 2.5 Goals','over25'),('Over 3.5 Goals','over35'),('Both Teams To Score','btts')] %}
-<div class="row">
-<span>{{label}}</span>
-<b>{{'%.1f'|format(prediction[key]*100)}}%</b>
 </div>
-{% endfor %}
-
 <h3>🧮 Handicap</h3>
 {% for label,values in prediction.handicap.items() %}
 <div class="row"><span>{{label}} — win</span><b>{{'%.1f'|format(values.win*100)}}%</b></div>
@@ -2204,14 +2231,9 @@ Form sample: {{prediction.home_played}} home-team matches, {{prediction.away_pla
 </div>
 
 {% elif page == "live" %}
-
-<div class="card">
-<h2>🔴 Live Scores</h2>
-<p class="small">Live football scores from ESPN. Automatically refreshes every 30 seconds.</p>
-<div id="liveStatus" class="loading">Loading live matches...</div>
-<div id="liveMatches"></div>
-<button type="button" onclick="loadLiveScores()">🔄 REFRESH SCORES</button>
-</div>
+<div class="screen-heading"><span class="live-pill"><span class="live-dot"></span> LIVE NOW</span><h1>Match Intelligence</h1><p>Live scores and match status from the available football data feed.</p></div>
+<div class="live-screen-card"><div class="live-screen-top"><b>🔴 LIVE MATCHES</b><span>Auto refresh · 30 sec</span></div><div id="liveStatus" class="small">Loading live matches…</div><div id="liveMatches" class="live-screen-list"></div><button type="button" class="outline-action" onclick="loadLiveScores()">↻ REFRESH SCORES</button></div>
+<div class="small live-disclaimer">Live statistics such as possession, shots, momentum and confirmed lineups are shown only when the provider supplies them. SFAI will not invent missing match data.</div>
 
 {% elif page == "history" %}
 
@@ -2512,45 +2534,21 @@ Form sample: {{prediction.home_played}} home-team matches, {{prediction.away_pla
 <div class="small arena-footnote">Arena profiles are anonymous and tied to this browser session. Clearing browser data or switching devices creates a separate player identity. Match results are scored only when a connected provider confirms the full-time score.</div>
 
 {% elif page == "accuracy" %}
-
-<div class="card">
-<h2>🎯 Accuracy Tracker</h2>
-<div class="row"><span>Evaluated</span><b>{{total}}</b></div>
-<div class="row"><span>Correct 1X2</span><b>{{correct}} ({{rate}}%)</b></div>
-<div class="row"><span>Exact Score</span><b>{{exact}} ({{exact_rate}}%)</b></div>
-<div class="row"><span>1X2 Brier Score</span><b>{% if brier_score is not none %}{{brier_score}} (lower is better){% else %}Not enough evaluated data{% endif %}</b></div>
-<h3>Goal Market Evaluation</h3>
+<div class="screen-heading"><span class="screen-kicker">MODEL PERFORMANCE</span><h1>Analytics & Accuracy</h1><p>Verified results from predictions evaluated by SFAI. Pending matches are not counted as correct or incorrect.</p></div>
+<div class="analytics-hero"><div class="accuracy-donut" style="--rate:{{rate}}"><div><strong>{{rate}}%</strong><small>1X2 ACCURACY</small></div></div><div class="analytics-side"><div><b>{{total}}</b><small>Evaluated</small></div><div><b>{{correct}}</b><small>Correct 1X2</small></div><div><b>{{exact}}</b><small>Exact scores</small></div></div></div>
+<div class="settings-card analytics-markets"><h3>Performance by Market</h3>
 {% for label,values in market_rates.items() %}
-<div class="row"><span>{{label}}</span><b>{{values[0]}}/{{values[1]}}{% if values[1] %} ({{values[2]}}%){% endif %}</b></div>
-{% endfor %}
-<h3>Confidence Performance</h3>
-{% if confidence_stats %}
-{% for label,values in confidence_stats.items() %}
-<div class="row"><span>{{label}}</span><b>{{values[0]}}/{{values[1]}} correct 1X2</b></div>
-{% endfor %}
-{% else %}<p class="small">Confidence performance will appear after predictions are evaluated.</p>{% endif %}
-
-<h3>Automatic Result Check</h3>
-<form method="post"><button name="action" value="auto_check">CHECK VERIFIED COMPLETED RESULTS</button></form>
-<p class="small">Only unique exact team matches with a result date after the saved prediction date are auto-evaluated. Same-day predictions remain manual to avoid false scoring.</p>
-<h3>Evaluate Prediction Manually</h3>
-{% if pending %}
-<form method="post">
-<label>Pending Prediction</label>
-<select name="index">
-{% for i,p in pending %}
-<option value="{{i}}">{{p.home}} vs {{p.away}}</option>
-{% endfor %}
-</select>
-<label>Actual Home Goals</label>
-<input type="number" min="0" name="actual_home" required>
-<label>Actual Away Goals</label>
-<input type="number" min="0" name="actual_away" required>
-<button>SAVE ACTUAL RESULT</button>
-</form>
-{% else %}
-<p class="small">No pending predictions.</p>
-{% endif %}
+<div class="market-performance"><div><span>{{label}}</span><b>{{values[2] if values[1] else '—'}}{% if values[1] %}%{% endif %}</b></div><div class="market-track"><i style="width:{{values[2] if values[1] else 0}}%"></i></div><small>{{values[0]}} correct from {{values[1]}} evaluated</small></div>
+{% else %}<p class="small">Market performance will appear after completed matches are evaluated.</p>{% endfor %}
+</div>
+<div class="settings-card analytics-markets"><h3>Confidence Performance</h3>
+{% if confidence_stats %}{% for label,values in confidence_stats.items() %}<div class="setting-row"><span>{{label}}</span><b>{{values[0]}} / {{values[1]}}</b></div>{% endfor %}{% else %}<p class="small">Confidence performance will appear after predictions are evaluated.</p>{% endif %}
+<div class="setting-row"><span>Exact score rate</span><b>{{exact_rate}}%</b></div>
+<div class="setting-row"><span>1X2 Brier score</span><b>{% if brier_score is not none %}{{brier_score}}{% else %}N/A{% endif %}</b></div>
+</div>
+<div class="settings-card analytics-actions"><h3>Verified Result Management</h3><form method="post"><button name="action" value="auto_check" class="gold-cta">CHECK VERIFIED COMPLETED RESULTS</button></form>
+<p class="small">SFAI evaluates only verified completed results. Predictions without a confirmed result remain pending.</p>
+{% if pending %}<form method="post"><label>Pending Prediction</label><select name="index">{% for i,p in pending %}<option value="{{i}}">{{p.home}} vs {{p.away}}</option>{% endfor %}</select><div class="score-input-grid"><label>Actual Home Goals<input type="number" min="0" name="actual_home" required></label><label>Actual Away Goals<input type="number" min="0" name="actual_away" required></label></div><button>SAVE VERIFIED SCORE</button></form>{% else %}<p class="small">No pending predictions to evaluate manually.</p>{% endif %}
 </div>
 {% endif %}
 
@@ -2573,6 +2571,14 @@ SMART PREDICTIONS • BIGGER VICTORY<br>
 POWERED BY AI • FOR FOOTBALL FANS
 </footer>
 </div>
+<nav class="app-bottom" aria-label="Main app navigation">
+ <a href="/" class="{% if page == 'home' %}active{% endif %}"><span>⌂</span>HOME</a>
+ <a href="/live" class="{% if page == 'live' %}active{% endif %}"><span>◉</span>LIVE</a>
+ <a href="/prediction" class="{% if page == 'predict' %}active{% endif %}"><span>⚽</span>PREDICT</a>
+ <a href="/accuracy" class="{% if page == 'accuracy' %}active{% endif %}"><span>▥</span>ANALYTICS</a>
+ <a href="/smart-board" class=""><span>🧠</span>AI BOARD</a>
+ <a href="/profile" class="{% if page == 'profile' or page == 'notifications' %}active{% endif %}"><span>♙</span>PROFILE</a>
+</nav>
 
 <script>
 let fixtureData=[];
@@ -2789,58 +2795,39 @@ async function loadFootballNews(){
 }
 
 async function loadLiveScores(){
-
     const status=document.getElementById("liveStatus");
     const box=document.getElementById("liveMatches");
-
     if(!status || !box) return;
-
-    status.textContent="Loading live scores...";
-
+    status.textContent="Refreshing live match feed…";
+    const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+    const team=(name,logo)=>`<div class="featured-team">${logo?`<img src="${esc(logo)}" alt="" loading="lazy" onerror="this.style.display='none'">`:'<span class="fallback-ball">⚽</span>'}<b>${esc(name||"Team")}</b></div>`;
     try{
-        const response=await fetch("/api/live");
+        const response=await fetch("/api/live",{headers:{"Accept":"application/json"}});
         const data=await response.json();
-
-        if(!response.ok){
-            throw new Error(data.error || "Unable to load scores.");
-        }
-
+        if(!response.ok) throw new Error(data.error||"Unable to load scores.");
+        const matches=data.matches||[];
         box.innerHTML="";
-
-        if(!data.matches || data.matches.length===0){
-            status.textContent="No matches available right now.";
-            return;
-        }
-
-        status.textContent=data.matches.length+" matches found.";
-
-        data.matches.forEach(match=>{
-            const card=document.createElement("div");
-            card.className="news-card";
-
-            const league=document.createElement("small");
-            league.textContent=match.league;
-
-            const teams=document.createElement("h3");
-            teams.textContent=match.home+" vs "+match.away;
-
-            const score=document.createElement("h2");
-            score.textContent=match.home_score+" - "+match.away_score;
-
-            const gameStatus=document.createElement("p");
-            gameStatus.textContent=match.status;
-
-            card.appendChild(league);
-            card.appendChild(teams);
-            card.appendChild(score);
-            card.appendChild(gameStatus);
-
+        if(!matches.length){status.textContent="No live matches at this moment.";box.innerHTML='<div class="feature-loading">No matches are currently live. Visit Fixtures to see upcoming games.</div>';return;}
+        status.textContent=matches.length+" match(es) in the live feed.";
+        matches.forEach(match=>{
+            const card=document.createElement("article");
+            card.className="live-match-card";
+            card.innerHTML=`<div class="live-match-meta"><span>${esc(match.league||"FOOTBALL")}</span><span>${esc(match.status||"LIVE")}</span></div><div class="live-match-teams">${team(match.home,match.home_logo)}<div class="live-score">${esc(match.home_score??"–")} : ${esc(match.away_score??"–")}<small>● ${esc(match.state==="in"?"LIVE":match.status||"MATCH")}</small></div>${team(match.away,match.away_logo)}</div><button type="button" class="live-detail-button" data-event="${esc(match.id||"")}">MATCH DETAILS ＋</button><div class="live-detail-content" hidden></div>`;
+            const detailButton=card.querySelector('.live-detail-button');
+            detailButton.addEventListener('click',async()=>{
+                const panel=card.querySelector('.live-detail-content');
+                if(!match.id){panel.hidden=false;panel.textContent='Detailed match data is not available for this fixture.';return;}
+                if(!panel.hidden){panel.hidden=true;detailButton.textContent='MATCH DETAILS ＋';return;}
+                panel.hidden=false;panel.innerHTML='<p class="small">Loading provider match details…</p>';detailButton.textContent='HIDE DETAILS −';
+                try{const detailResponse=await fetch('/api/live/'+encodeURIComponent(match.id));const detail=await detailResponse.json();if(!detailResponse.ok)throw Error();
+                    let html='';if(detail.statistics&&detail.statistics.length){html+='<b class="detail-title">MATCH STATISTICS</b>'+detail.statistics.map(x=>'<div class="detail-stat"><span>'+esc(x.team)+' · '+esc(x.name)+'</span><b>'+esc(x.value)+'</b></div>').join('');}
+                    if(detail.lineups&&detail.lineups.length){html+='<b class="detail-title">AVAILABLE LINEUPS</b>'+detail.lineups.map(x=>'<div class="detail-lineup"><b>'+esc(x.team)+'</b><small>'+x.players.map(p=>esc(p.name)+(p.position?' ('+esc(p.position)+')':'')).join(' · ')+'</small></div>').join('');}
+                    panel.innerHTML=html||'<p class="small">The provider has not supplied detailed statistics or confirmed lineups for this match.</p>';
+                }catch(e){panel.innerHTML='<p class="small">Match details are temporarily unavailable.</p>';}
+            });
             box.appendChild(card);
         });
-
-    }catch(e){
-        status.textContent="Unable to load live scores. Please try again.";
-    }
+    }catch(e){status.textContent="Live scores are temporarily unavailable.";box.innerHTML='<div class="feature-loading">The live data provider did not respond. Please try again shortly.</div>';}
 }
 
 /* VISITOR ANALYTICS HEARTBEAT */
@@ -4738,22 +4725,29 @@ def openfootball_team_stats(
 
 
 def get_unified_team_stats(team_name, competition):
+    """Return one season's verified team sample, preferring the current season.
 
+    If the current season has no usable results yet, check the previous season.
+    Do not blend seasons: that would hide a real change in team performance.
+    """
     league = OPENFOOTBALL_COMPETITIONS.get(competition)
-
     if not league:
         return None
 
-    stats = openfootball_team_stats(
-        team_name,
-        league,
-        "2026-27"
-    )
-
-    if stats["played"] < 1:
-        return None
-
-    return stats
+    # Current season first; previous season is a fallback for leagues whose
+    # public feed has not published current-season results for this team.
+    for season in ("2026-27", "2025-26"):
+        try:
+            stats = openfootball_team_stats(team_name, league, season)
+        except Exception as exc:
+            print("Unified team stats unavailable:", competition, season, str(exc)[:120])
+            continue
+        if stats and int(stats.get("played", 0) or 0) > 0:
+            result = dict(stats)
+            result["season"] = season
+            result["data_fallback"] = season != "2026-27"
+            return result
+    return None
 
 
 # ============================================================
@@ -6407,7 +6401,7 @@ def finished():
 # ============================================================
 
 FIXTURES_CACHE = {"time": 0, "matches": [], "sources": []}
-FIXTURES_CACHE_SECONDS = 300
+FIXTURES_CACHE_SECONDS = 600  # 10-minute cache reduces repeated global feed calls
 
 # Use the league-specific ESPN scoreboard, not the global "all" feed.
 # The global feed omits many competitions, which caused an empty fixtures tab.
@@ -6503,23 +6497,36 @@ def _fetch_one_league_fixtures(item, start_date, end_date):
     except (requests.RequestException, ValueError) as exc:
         range_error = str(exc)[:140]
 
-    daily = []
+    # ESPN occasionally returns an empty multi-day range. The old fallback
+    # fetched each of the 14 days one after another, multiplying page latency.
+    # Fetch fallback days concurrently while keeping a small per-league limit.
+    days = []
     day = start_date
     while day <= end_date:
+        days.append(day)
+        day += timedelta(days=1)
+
+    def fetch_day(day_value):
         try:
             r = requests.get(
                 base_url,
-                params={"dates": day.strftime("%Y%m%d"), "limit": 100},
-                timeout=(3, 8)
+                params={"dates": day_value.strftime("%Y%m%d"), "limit": 100},
+                timeout=(2, 5)
             )
-            if r.status_code == 200:
-                day_matches = _parse_espn_fixture_events(r.json(), day, day, league_name)
-                for match in day_matches:
-                    match["competition_code"] = code
-                daily.extend(day_matches)
+            if r.status_code != 200:
+                return []
+            found = _parse_espn_fixture_events(r.json(), day_value, day_value, league_name)
+            for match in found:
+                match["competition_code"] = code
+            return found
         except (requests.RequestException, ValueError) as day_exc:
-            print("Fixture daily feed error:", league_slug, day, str(day_exc)[:100])
-        day += timedelta(days=1)
+            print("Fixture daily feed error:", league_slug, day_value, str(day_exc)[:90])
+            return []
+
+    daily = []
+    with ThreadPoolExecutor(max_workers=5) as day_pool:
+        for day_matches in day_pool.map(fetch_day, days):
+            daily.extend(day_matches)
     return daily, range_error if not daily else None
 
 
@@ -6529,9 +6536,10 @@ def get_upcoming_fixtures(force=False):
             and now_ts - FIXTURES_CACHE["time"] < FIXTURES_CACHE_SECONDS):
         return FIXTURES_CACHE["matches"], FIXTURES_CACHE["sources"]
 
-    # Build the rolling seven-day window using UTC timestamps from the data source.
+    # Update 45: widen the global fixture window to the next 14 calendar days.
+    # Keep the existing cache and provider fan-out to protect mobile hosting.
     start_date = datetime.utcnow().date()
-    end_date = start_date + timedelta(days=6)
+    end_date = start_date + timedelta(days=13)
     matches, sources = [], []
 
     # Fetch all supported league feeds in parallel. This avoids depending on
@@ -7428,6 +7436,7 @@ def api_live():
 
             matches.append({
 
+                "id": str(event.get("id") or ""),
                 "league": (
                     (event.get("season") or {}).get("name")
                     or "Football"
@@ -7445,6 +7454,10 @@ def api_live():
 
                 "home_score": home.get("score", "-"),
                 "away_score": away.get("score", "-"),
+                "home_logo": (home.get("team") or {}).get("logo") or "",
+                "away_logo": (away.get("team") or {}).get("logo") or "",
+                "league": (event.get("name") or (event.get("season") or {}).get("name") or "Football"),
+                "date": event.get("date") or "",
 
                 "status": (
                     status.get("shortDetail")
@@ -7466,6 +7479,50 @@ def api_live():
             "error": "Unable to load ESPN scores right now.",
             "matches": []
         }), 502
+
+
+@app.route("/api/live/<event_id>")
+def api_live_detail(event_id):
+    """Best-effort ESPN match detail; only provider-supplied stats are returned."""
+    if not re.fullmatch(r"[0-9]{1,20}", str(event_id or "")):
+        return jsonify({"error": "Invalid match id."}), 400
+    url = "https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary"
+    try:
+        response = requests.get(url, params={"event": event_id}, timeout=(4, 9))
+        response.raise_for_status()
+        payload = response.json()
+        boxscore = payload.get("boxscore") or {}
+        teams = boxscore.get("teams") or []
+        stats = []
+        for team in teams:
+            team_name = ((team.get("team") or {}).get("displayName") or
+                         (team.get("team") or {}).get("name") or "Team")
+            for item in team.get("statistics") or []:
+                stats.append({
+                    "team": team_name,
+                    "name": item.get("label") or item.get("name") or "Statistic",
+                    "value": item.get("displayValue") or item.get("value") or "—"
+                })
+        lineups = []
+        for roster in payload.get("rosters") or []:
+            team_name = ((roster.get("team") or {}).get("displayName") or "Team")
+            athletes = []
+            for athlete in roster.get("roster") or roster.get("athletes") or []:
+                person = athlete.get("athlete") or athlete
+                name = person.get("displayName") or person.get("fullName")
+                if name:
+                    athletes.append({"name": name, "position": (athlete.get("position") or {}).get("abbreviation") or ""})
+            if athletes:
+                lineups.append({"team": team_name, "players": athletes[:18]})
+        return jsonify({
+            "event_id": event_id,
+            "statistics": stats,
+            "lineups": lineups,
+            "available": bool(stats or lineups),
+            "note": "Only statistics and lineups supplied by ESPN are displayed. Missing details are not estimated."
+        })
+    except (requests.RequestException, ValueError):
+        return jsonify({"error": "Match details are temporarily unavailable.", "statistics": [], "lineups": []}), 502
 
 
 # ============================================================
@@ -7747,6 +7804,142 @@ def accuracy():
 
 
 # ============================================================
+# UPDATE 44 — GLOBAL AUTOMATED PREDICTION BOARD (additive)
+# UPDATE 45 — GLOBAL COVERAGE + SEASON FALLBACK
+# ============================================================
+SFAI_BOARD_CACHE = {"time": 0, "payload": None}
+SFAI_BOARD_CACHE_SECONDS = 600  # keep board analysis warm between visits
+
+
+def sfai_build_global_board(force=False, limit=24):
+    """Build board forecasts from fixtures with real league/team samples."""
+    now = time.time()
+    if (not force and SFAI_BOARD_CACHE.get("payload") is not None
+            and now - SFAI_BOARD_CACHE.get("time", 0) < SFAI_BOARD_CACHE_SECONDS):
+        return SFAI_BOARD_CACHE["payload"]
+
+    fixtures, fixture_sources = get_upcoming_fixtures(force=force)
+    rows, unavailable = [], 0
+    cap = max(1, min(int(limit), 40))
+    for fixture in fixtures[:cap]:
+        home = str(fixture.get("home") or "").strip()
+        away = str(fixture.get("away") or "").strip()
+        comp = str(fixture.get("competition_code") or "")
+        league = fixture.get("league") or COMPETITIONS.get(comp, comp or "Football")
+        base = {"home": home, "away": away, "league": league,
+                "competition_code": comp, "date": fixture.get("date"),
+                "home_logo": fixture.get("home_logo") or "",
+                "away_logo": fixture.get("away_logo") or "",
+                "fixture_source": fixture.get("source") or "Fixture provider"}
+        if not home or not away or not comp:
+            unavailable += 1
+            rows.append(dict(base, status="insufficient_data", message="Fixture is missing team or competition identifiers."))
+            continue
+
+        # ESPN fixture IDs are not Football-Data team IDs. Never pass them to
+        # form_stats. The current model can safely forecast local fixtures only
+        # when both teams have a matching season sample in the league feed.
+        home_sample = get_unified_team_stats(home, comp)
+        away_sample = get_unified_team_stats(away, comp)
+        if not home_sample or not away_sample:
+            unavailable += 1
+            missing = "both teams" if not home_sample and not away_sample else ("home team" if not home_sample else "away team")
+            rows.append(dict(base, status="insufficient_data",
+                             message=f"Verified recent league data is not available for the {missing}; prediction withheld."))
+            continue
+
+        result, error = predict("local-board-home", "local-board-away",
+                                competition=comp, home_name=home,
+                                away_name=away, use_openfootball=True)
+        if not result:
+            unavailable += 1
+            rows.append(dict(base, status="insufficient_data", message=str(error or "Prediction could not be calculated.")[:180]))
+            continue
+
+        def pct(value):
+            try: return round(float(value) * 100, 1)
+            except (TypeError, ValueError): return None
+
+        markets = {"Over 1.5": pct(result.get("over15")),
+                   "Over 2.5": pct(result.get("over25")),
+                   "Over 3.5": pct(result.get("over35")),
+                   "BTTS": pct(result.get("btts"))}
+        valid_markets = [(k, v) for k, v in markets.items() if v is not None]
+        strongest = max(valid_markets, key=lambda item: item[1]) if valid_markets else (None, None)
+        top_score = (result.get("scores") or [None])[0]
+        dc = result.get("double_chance") or {}
+        home_played = int(result.get("home_played", 0) or 0)
+        away_played = int(result.get("away_played", 0) or 0)
+        sample_total = home_played + away_played
+        # Quality label measures evidence availability, not probability of winning.
+        quality = "STRONG DATA" if min(home_played, away_played) >= 8 else "LIMITED DATA" if min(home_played, away_played) >= 4 else "LOW SAMPLE"
+        risk = "LOWER MODEL RISK" if min(home_played, away_played) >= 8 and strongest[1] is not None and strongest[1] >= 70 else "CAUTION" if min(home_played, away_played) < 5 or (strongest[1] is not None and strongest[1] < 60) else "MODERATE"
+        rows.append(dict(base, status="predicted",
+            source=", ".join(result.get("data_sources") or []) or "OpenFootball league results",
+            home_xg=round(float(result.get("home_xg", 0)), 2),
+            away_xg=round(float(result.get("away_xg", 0)), 2),
+            probabilities={"home": pct(result.get("home")), "draw": pct(result.get("draw")), "away": pct(result.get("away"))},
+            markets=markets, double_chance={k: pct(v) for k,v in dc.items()},
+            top_score={"home": top_score[0], "away": top_score[1], "probability": pct(top_score[2])} if top_score else None,
+            sample={"home_matches": home_played, "away_matches": away_played,
+                    "home_season": home_sample.get("season", "2026-27"),
+                    "away_season": away_sample.get("season", "2026-27"),
+                    "season_fallback": bool(home_sample.get("data_fallback") or away_sample.get("data_fallback"))},
+            strongest_market=strongest[0], strongest_market_probability=strongest[1],
+            evidence_quality=quality, risk_flag=risk,
+            data_quality="Based on available league-season data; model estimate, not a guarantee"))
+
+    predicted = [x for x in rows if x.get("status") == "predicted"]
+    opportunities = sorted([x for x in predicted if x.get("strongest_market_probability") is not None and x["strongest_market_probability"] >= 65],
+                           key=lambda x: x["strongest_market_probability"], reverse=True)[:8]
+    # Summary metrics make the analysis board informative without implying certainty.
+    avg = {}
+    for key in ("Over 1.5", "Over 2.5", "Over 3.5", "BTTS"):
+        vals = [x["markets"].get(key) for x in predicted if x["markets"].get(key) is not None]
+        avg[key] = round(sum(vals)/len(vals), 1) if vals else None
+    payload = {"generated_at": datetime.now(timezone.utc).isoformat(),
+        "fixture_count": len(fixtures), "checked_count": len(rows),
+        "predicted_count": len(predicted), "insufficient_data_count": unavailable,
+        "fixture_sources": fixture_sources, "predictions": rows,
+        "best_market_opportunities": opportunities, "market_averages": avg,
+        "strong_data_count": sum(1 for x in predicted if x.get("evidence_quality") == "STRONG DATA"),
+        "caution_count": sum(1 for x in predicted if x.get("risk_flag") == "CAUTION"),
+        "coverage_note": "The board checks supported league feeds across a 14-day fixture window. Predictions require verified team samples; current-season data is preferred, with previous-season fallback clearly labelled.",
+        "notice": "Probabilities are statistical model estimates, not guarantees. Evidence quality describes data coverage, not certainty of an outcome."}
+    SFAI_BOARD_CACHE.update({"time": now, "payload": payload})
+    return payload
+
+
+@app.route("/smart-board")
+def sfai_global_board_page():
+    return r'''<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#06152b"><title>SFAI Global AI Board</title>
+    <style>
+    :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -8%,#12396d,#030b1b 62%);color:#eef6ff;font-family:Arial,sans-serif;padding:12px 12px 92px}.wrap{max-width:1050px;margin:auto}.head{background:linear-gradient(120deg,#102b4b,#075b78);border:1px solid #1c7892;border-radius:18px;padding:18px;box-shadow:0 10px 30px #00152d}h1{margin:0 0 8px;font-size:24px}.muted{color:#a9bfd2;font-size:12px;line-height:1.5}.back{display:inline-block;color:#7de7ff;text-decoration:none;font-weight:bold;font-size:12px;margin-bottom:12px}.stats,.analysis-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:13px 0}.stat,.match,.op,.analysis{background:#102238;border:1px solid #203d59;border-radius:14px;padding:13px}.stat b{display:block;font-size:23px;color:#43d7ef}.analysis-grid{grid-template-columns:repeat(4,1fr)}.analysis b{display:block;color:#f5ce59;font-size:17px;margin-top:5px}.section{margin-top:19px}.section h2{font-size:17px}.filters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.filters input,.filters select{min-width:0;flex:1;background:#091a2b;border:1px solid #315274;border-radius:10px;padding:11px;color:#fff}.btn{background:#11a9c5;color:#001622;border:0;border-radius:10px;padding:11px 15px;font-weight:bold}.match{margin:10px 0}.teams{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:bold}.teams span{text-align:center;flex:1;font-size:13px}.teams img{width:25px;height:25px;object-fit:contain;vertical-align:middle;margin-right:5px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:12px}.metric{background:#091a2b;padding:9px 5px;border-radius:9px;text-align:center;font-size:11px;color:#a9bfd2}.metric b{display:block;color:#fff;font-size:15px;margin-top:4px}.gold{color:#f5c65b}.tag{display:inline-block;border-radius:20px;padding:5px 8px;background:#123b63;color:#83e9ff;font-size:10px;font-weight:bold;margin:5px 4px 0 0}.warn{color:#ffd16a}.risk{color:#ffb2a6}.bottom{position:fixed;z-index:5;bottom:0;left:0;right:0;background:#030b1bf5;border-top:1px solid #1765b7;padding:12px;text-align:center}.bottom a{color:#80eaff;text-decoration:none;font-weight:bold;font-size:12px;margin:0 12px}
+    @media(max-width:620px){body{padding:9px 9px 85px}.stats{gap:6px}.stat{padding:9px}.stat b{font-size:19px}.analysis-grid{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:repeat(2,1fr)}h1{font-size:21px}.teams span{font-size:11px}}
+    </style></head><body><div class="wrap"><a class="back" href="/">← BACK TO SFAI HOME</a><div class="head"><h1>♛ SFAI GLOBAL AI BOARD</h1><div class="muted">14-day global fixtures · Automated match intelligence · Verified-data forecasts</div><p><button class="btn" onclick="loadBoard(true)">↻ Refresh analysis</button></p><div id="stamp" class="muted">Loading global fixtures…</div></div>
+    <div class="stats"><div class="stat"><b id="fixtures">—</b><span class="muted">Fixtures found</span></div><div class="stat"><b id="predicted">—</b><span class="muted">AI forecasts</span></div><div class="stat"><b id="missing">—</b><span class="muted">Data incomplete</span></div></div>
+    <div class="section"><h2>📊 GLOBAL BOARD ANALYSIS</h2><div class="analysis-grid"><div class="analysis"><span class="muted">Strong data</span><b id="strong">—</b></div><div class="analysis"><span class="muted">Caution flags</span><b id="caution">—</b></div><div class="analysis"><span class="muted">Avg Over 1.5</span><b id="avg15">—</b></div><div class="analysis"><span class="muted">Avg BTTS</span><b id="avgBtts">—</b></div></div><div id="best" class="muted">Analysing verified match samples…</div></div>
+    <div class="section"><h2>🌍 GLOBAL MATCH PREDICTIONS</h2><div class="filters"><input id="search" placeholder="Search team or league" oninput="renderMatches()"><select id="league" onchange="renderMatches()"><option value="">All leagues</option></select></div><div id="matches"></div><p><button id="more" class="btn" onclick="showMore()" hidden>LOAD MORE MATCHES</button></p></div><p class="muted" id="notice"></p></div><div class="bottom"><a href="/">⌂ HOME</a><a href="/fixtures">FIXTURES</a><a href="/accuracy">ANALYTICS</a><a href="/profile">PROFILE</a></div>
+    <script>let boardRows=[],shown=12;const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    async function loadBoard(force=false){$('stamp').textContent='Updating global analysis…';try{const r=await fetch('/api/smart-board?limit=40'+(force?'&refresh=1':''));const d=await r.json();if(!r.ok)throw Error(d.error||'Board unavailable');boardRows=d.predictions||[];shown=12;$('fixtures').textContent=d.fixture_count;$('predicted').textContent=d.predicted_count;$('missing').textContent=d.insufficient_data_count;$('strong').textContent=d.strong_data_count;$('caution').textContent=d.caution_count;$('avg15').textContent=d.market_averages['Over 1.5']==null?'—':d.market_averages['Over 1.5']+'%';$('avgBtts').textContent=d.market_averages.BTTS==null?'—':d.market_averages.BTTS+'%';$('stamp').textContent='Updated '+new Date(d.generated_at).toLocaleString()+' · Sources: '+(d.fixture_sources||[]).join(', ');$('notice').textContent=d.notice+' '+d.coverage_note;
+    const leagues=[...new Set(boardRows.map(x=>x.league).filter(Boolean))].sort();$('league').innerHTML='<option value="">All leagues ('+leagues.length+')</option>'+leagues.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');
+    $('best').innerHTML=(d.best_market_opportunities||[]).map(x=>'<div class="op">'+esc(x.home)+' vs '+esc(x.away)+' · <b class="gold">'+esc(x.strongest_market)+'</b> '+esc(x.strongest_market_probability)+'% <span class="tag">'+esc(x.evidence_quality)+'</span></div>').join('')||'<div class="muted">No market currently passes the board screening threshold. This is not a recommendation to force a selection.</div>';renderMatches();
+    }catch(e){$('stamp').textContent='Board error: '+e.message}}
+    function renderMatches(){const q=$('search').value.toLowerCase(),league=$('league').value;const list=boardRows.filter(x=>(!league||x.league===league)&&(!q||(x.home+' '+x.away+' '+x.league).toLowerCase().includes(q)));const view=list.slice(0,shown);$('matches').innerHTML=view.map(x=>{if(x.status!=='predicted')return '<div class="match"><b>'+esc(x.home)+' vs '+esc(x.away)+'</b><p class="muted">'+esc(x.league)+' · <span class="warn">DATA NEEDED</span> · '+esc(x.message)+'</p></div>';return '<div class="match"><div class="muted">'+esc(x.league)+' · '+esc(x.date||'Kickoff TBC')+'</div><div class="teams"><span>'+(x.home_logo?'<img src="'+esc(x.home_logo)+'">':'')+esc(x.home)+'</span><span class="gold">VS</span><span>'+(x.away_logo?'<img src="'+esc(x.away_logo)+'">':'')+esc(x.away)+'</span></div><div class="grid"><div class="metric">HOME<b>'+x.probabilities.home+'%</b></div><div class="metric">DRAW<b>'+x.probabilities.draw+'%</b></div><div class="metric">AWAY<b>'+x.probabilities.away+'%</b></div><div class="metric">xG<b>'+x.home_xg+' – '+x.away_xg+'</b></div>'+Object.entries(x.markets).map(([k,v])=>'<div class="metric">'+esc(k)+'<b>'+(v==null?'—':v+'%')+'</b></div>').join('')+'</div><p><span class="tag">'+esc(x.evidence_quality)+'</span><span class="tag '+(x.risk_flag==='CAUTION'?'risk':'')+'">'+esc(x.risk_flag)+'</span><span class="tag">Samples '+x.sample.home_matches+'/'+x.sample.away_matches+'</span>'+(x.sample.season_fallback?'<span class="tag warn">PREVIOUS-SEASON DATA</span>':'')+'</p><p class="muted">Best market: '+esc(x.strongest_market||'—')+' '+esc(x.strongest_market_probability??'—')+'% · Double chance 1X '+esc(x.double_chance['1X']??'—')+'% / X2 '+esc(x.double_chance.X2??'—')+'% · Top score '+(x.top_score?esc(x.top_score.home)+'-'+esc(x.top_score.away)+' ('+esc(x.top_score.probability)+'%)':'—')+'</p><p class="muted">Source: '+esc(x.source)+'</p></div>'}).join('')||'<p class="muted">No fixtures match this filter.</p>';$('more').hidden=view.length>=list.length;$('more').textContent='LOAD MORE ('+(list.length-view.length)+')';}
+    function showMore(){shown+=12;renderMatches()}loadBoard();setInterval(()=>loadBoard(false),300000);</script></body></html>''' 
+
+
+@app.route("/api/smart-board")
+def sfai_global_board_api():
+    force = request.args.get("refresh") == "1"
+    try:
+        limit = request.args.get("limit", 24, type=int)
+        return jsonify(sfai_build_global_board(force=force, limit=max(1, min(limit, 40))))
+    except Exception as exc:
+        return jsonify({"error": "Global board temporarily unavailable", "detail": str(exc)[:180]}), 503
+
+
+# ============================================================
 # APPLICATION START
 # ============================================================
 
@@ -7761,3 +7954,5 @@ if __name__ == "__main__":
         port=port,
         debug=False
     )
+
+# UPDATE 45 NOTES: 14-day upcoming fixture horizon; current-season-first team samples with explicit previous-season fallback.
