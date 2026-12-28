@@ -737,6 +737,47 @@ button{
     border-radius:10px;
     margin-top:15px
 }
+
+/* SFAI UPDATE 46 — PREMIUM HOME EXPERIENCE; existing APIs and page routes preserved */
+body:has(.sfai-home-v46){background:radial-gradient(ellipse at 50% -12%,#14529a55,transparent 46%),linear-gradient(180deg,#040d20,#020713 70%,#01040c)}
+body:has(.sfai-home-v46) .wrap{max-width:820px;padding:12px 14px 30px}
+.sfai-home-v46{min-height:450px;padding:19px;border:1px solid #389dff77;border-radius:26px;background:linear-gradient(180deg,#030c1d22,#030b1bd9 52%,#030b1b),url('https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=1400&q=85') center/cover;box-shadow:0 18px 50px #005adc33,inset 0 1px #ffffff19}
+.sfai-home-v46:before{background:radial-gradient(ellipse at 78% 58%,#00b5ff38,transparent 48%),linear-gradient(110deg,#020a1ae8,#020a1a1a 72%,#020a1a80)}
+.home-brand-mark{width:43px;height:43px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(145deg,#ffe27a,#c88a12);color:#09162c;font-size:29px;text-shadow:none;box-shadow:0 5px 18px #ffbe2348}
+.home-brand-title{font-size:26px;letter-spacing:1.5px;font-style:normal;line-height:1}.home-brand-sub{font-size:9px;letter-spacing:1.7px;color:#b9d8f6;margin-top:4px}
+.hero-bell{width:40px;height:40px;display:grid;place-items:center;border:1px solid #ffffff2a;border-radius:13px;background:#06172caa;font-size:20px}
+.home-hero-content{position:relative;z-index:2;max-width:480px;margin-top:27px}
+.home-live-label{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #40c8ff55;border-radius:30px;background:#062849aa;color:#a6eaff;font-size:9px;font-weight:900;letter-spacing:1.1px}
+.home-live-pulse{width:7px;height:7px;border-radius:50%;background:#20e5a0;box-shadow:0 0 12px #20e5a0;animation:sfaiPulse46 1.8s infinite}
+@keyframes sfaiPulse46{50%{opacity:.35;transform:scale(.78)}}
+.home-tagline{text-align:left;margin-top:15px;font-size:10px;letter-spacing:1.5px;color:#ffd96b}
+.home-hero-content h1{font-size:clamp(31px,7vw,48px);line-height:1.04;letter-spacing:-1.8px;margin:13px 0 10px;color:#fff;font-weight:950;text-shadow:0 5px 25px #0009}
+.home-hero-content h1 em{font-style:normal;color:#72dcff}.home-hero-content p{max-width:355px;margin:0;color:#c1d5eb;font-size:12px;line-height:1.65}
+.home-hero-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:19px}
+.home-primary-action,.home-secondary-action{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:12px;padding:0 15px;border-radius:12px;text-decoration:none;font-size:10px;font-weight:950;letter-spacing:.5px}
+.home-primary-action{background:linear-gradient(100deg,#ffd34c,#ffb51b);color:#152033;box-shadow:0 7px 22px #e9a91e40}.home-primary-action span{font-size:16px}
+.home-secondary-action{border:1px solid #8edfff70;background:#061b34bb;color:#d8f6ff}
+.sfai-home-v46 .hero-player-art{height:105px;margin:0 -8px -3px;opacity:.4;mix-blend-mode:screen}.sfai-home-v46 .hero-bottom-copy{font-size:8px;letter-spacing:1.1px;color:#a8c6e5}
+.home-stat-row{gap:9px;margin:13px 0 23px}.home-stat{position:relative;overflow:hidden;padding:14px 7px 12px 13px;border-radius:16px;border:1px solid #214b78;background:linear-gradient(145deg,#102846,#07152a);box-shadow:0 8px 22px #0004;text-align:left}
+.home-stat:after{content:"";position:absolute;width:58px;height:58px;right:-23px;top:-25px;border-radius:50%;background:#168cff1b}
+.home-stat strong{font-size:25px;color:#f5fbff;letter-spacing:-.7px}.home-stat small{font-size:9px;letter-spacing:1px;color:#83dfff}.home-stat span{display:block;margin-top:5px;font-size:8px;color:#8da8c7}
+.section-head{margin:23px 2px 11px}.section-head h2{font-size:16px;letter-spacing:-.25px}.section-head>a{display:flex;align-items:center;gap:5px;color:#73dfff;font-size:9px}
+.feature-match-card,.live-preview-card{border-radius:19px;border-color:#255783;background:linear-gradient(145deg,#102b4a,#071426);box-shadow:0 12px 30px #0005;padding:15px}
+.feature-match-meta{font-size:9px;letter-spacing:1px}.feature-match-body{min-height:124px}.featured-team img{width:51px;height:51px}.featured-team b{font-size:12px}.featured-vs{font-size:17px}.featured-vs small{font-size:9px}
+.feature-match-card .gold-cta{border-radius:12px;min-height:44px}
+.global-board-home-link{min-height:76px;margin:14px 0 20px;padding:15px;border-radius:18px;border-color:#238bb9;background:linear-gradient(110deg,#0d3157,#07506b 58%,#10284a);box-shadow:0 12px 28px #007dff20}
+.gbh-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:#ffffff12;color:#83eaff;font-size:25px}
+.gbh-copy b{font-size:12px;letter-spacing:.65px}.gbh-copy small{font-size:9px;line-height:1.45}
+.home-tools-grid{gap:9px}.home-tool{min-height:70px;padding:12px;border-radius:15px;border-color:#1b4774;background:linear-gradient(145deg,#102a48,#071426);transition:transform .18s,border-color .18s}
+.home-tool:active{transform:scale(.98);border-color:#42caff}.home-tool .tool-icon{width:37px;height:37px;display:grid;place-items:center;border-radius:12px;background:#0c3a65;color:#7ce3ff;font-size:20px}
+.home-tool b{font-size:11px}.home-tool small{font-size:9px}.live-preview-card{min-height:68px}
+.home-bottom-links{gap:8px;margin:14px 0}.home-bottom-links a{border-radius:12px;border-color:#234a70;background:#0b1e35;color:#bcd6f1;padding:12px 4px;font-size:9px}
+body:has(.sfai-home-v46) .app-bottom{background:#020814f5;border-top:1px solid #1a4774;backdrop-filter:blur(18px)}
+body:has(.sfai-home-v46) .app-bottom a{font-size:9px;letter-spacing:.4px}
+body:has(.sfai-home-v46) .app-bottom a.active{background:linear-gradient(180deg,#153b62,#0a1d34);color:#ffe078;box-shadow:inset 0 0 0 1px #3676a8}
+@media(min-width:700px){body:has(.sfai-home-v46) .wrap{max-width:820px}.sfai-home-v46{min-height:470px;padding:23px 25px}.home-hero-content{margin-top:32px}.sfai-home-v46 .hero-player-art{height:125px}.home-stat{padding:17px}.home-tools-grid{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:390px){.sfai-home-v46{min-height:420px;padding:15px}.home-hero-content{margin-top:21px}.home-hero-content h1{font-size:30px}.home-primary-action,.home-secondary-action{font-size:9px;padding:0 11px}.home-stat{padding-left:9px}.home-stat strong{font-size:22px}}
+
 </style>
 </head>
 <body>
@@ -1788,34 +1829,36 @@ body:has(.home-hero) .topbar{display:none}
 {% endif %}
 
 {% if page == "home" %}
-<section class="home-hero">
+<section class="home-hero sfai-home-v46">
  <div class="home-hero-top"><div class="home-brand-mark">♛</div><div><div class="home-brand-title">SFAI</div><div class="home-brand-sub">SUPER FOOTBALL AI</div></div><a class="hero-bell" href="/notifications" aria-label="Notification settings">♧</a></div>
- <div class="home-tagline">SMART PREDICTIONS <i>•</i> BIGGER VICTORY</div>
- <div class="hero-player-art" role="img" aria-label="Football players in a stadium"></div>
+ <div class="home-hero-content">
+  <div class="home-live-label"><span class="home-live-pulse"></span> GLOBAL FOOTBALL INTELLIGENCE</div>
+  <div class="home-tagline">SMART PREDICTIONS <i>•</i> BIGGER VICTORY</div>
+  <h1>See The Game.<br><em>Know The Numbers.</em></h1>
+  <p>AI-powered match insights, team data and football intelligence — all in one place.</p>
+  <div class="home-hero-actions"><a href="/prediction" class="home-primary-action">ANALYZE A MATCH <span>↗</span></a><a href="/smart-board" class="home-secondary-action">GLOBAL AI BOARD</a></div>
+ </div>
+ <div class="hero-player-art" role="img" aria-label="Football stadium atmosphere"></div>
  <div class="hero-bottom-copy"><span>AI ANALYSIS</span><b>FOOTBALL DATA</b><span>GLOBAL INTELLIGENCE</span></div>
 </section>
 <div class="home-stat-row">
- <a class="home-stat" href="/table"><strong>42+</strong><small>LEAGUES</small></a>
- <a class="home-stat" href="/accuracy"><strong>AI</strong><small>ANALYSIS</small></a>
- <a class="home-stat" href="/history"><strong>1.6K+</strong><small>MATCHES</small></a>
+ <a class="home-stat" href="/table"><strong>42+</strong><small>LEAGUES</small><span>Global coverage</span></a>
+ <a class="home-stat" href="/accuracy"><strong>AI</strong><small>ANALYSIS</small><span>Data-led insights</span></a>
+ <a class="home-stat" href="/history"><strong>1.6K+</strong><small>MATCHES</small><span>Prediction records</span></a>
 </div>
-<div class="section-head"><h2>🔥 Upcoming Matches</h2><a href="/fixtures">SEE ALL →</a></div>
-<div class="feature-match-card">
- <div class="feature-match-meta"><span>⚽ FEATURED FIXTURE</span><span id="homeFixtureLeague">GLOBAL</span></div>
- <div id="homeFeaturedMatch" class="feature-match-body"><div class="feature-loading">Loading upcoming matches…</div></div>
- <a id="homePredictLink" class="gold-cta" href="/prediction">VIEW PREDICTION <span>→</span></a>
-</div>
-<a href="/smart-board" class="global-board-home-link"><span class="gbh-icon">🧠</span><span class="gbh-copy"><b>SFAI GLOBAL AI BOARD</b><small>Global fixtures · Deep market analysis · AI intelligence</small></span><span class="gbh-arrow">→</span></a>
-<div class="section-head"><h2>⚡ SFAI Intelligence</h2><a href="/intelligence">EXPLORE →</a></div>
+<div class="section-head"><h2>Upcoming Matches</h2><a href="/fixtures">VIEW ALL ↗</a></div>
+<div class="feature-match-card"><div class="feature-match-meta"><span>FEATURED FIXTURE</span><span id="homeFixtureLeague">GLOBAL</span></div><div id="homeFeaturedMatch" class="feature-match-body"><div class="feature-loading">Loading upcoming matches…</div></div><a id="homePredictLink" class="gold-cta" href="/prediction">VIEW MATCH ANALYSIS <span>→</span></a></div>
+<a href="/smart-board" class="global-board-home-link"><span class="gbh-icon">✦</span><span class="gbh-copy"><b>SFAI GLOBAL AI BOARD</b><small>Global fixtures · Deep market analysis · AI intelligence</small></span><span class="gbh-arrow">→</span></a>
+<div class="section-head"><h2>SFAI Intelligence</h2><a href="/intelligence">EXPLORE ↗</a></div>
 <div class="home-tools-grid">
  <a class="home-tool" href="/prediction"><span class="tool-icon">⚽</span><span><b>Match Prediction</b><small>Deep AI analysis</small></span><i>›</i></a>
- <a class="home-tool" href="/multiple"><span class="tool-icon">📊</span><span><b>Multiple Matches</b><small>Compare fixtures</small></span><i>›</i></a>
- <a class="home-tool" href="/team"><span class="tool-icon">📈</span><span><b>Team Form</b><small>Recent performance</small></span><i>›</i></a>
- <a class="home-tool" href="/h2h"><span class="tool-icon">⚔️</span><span><b>Head to Head</b><small>Team comparison</small></span><i>›</i></a>
+ <a class="home-tool" href="/multiple"><span class="tool-icon">▦</span><span><b>Multiple Matches</b><small>Compare fixtures</small></span><i>›</i></a>
+ <a class="home-tool" href="/team"><span class="tool-icon">↗</span><span><b>Team Form</b><small>Recent performance</small></span><i>›</i></a>
+ <a class="home-tool" href="/h2h"><span class="tool-icon">⚔</span><span><b>Head to Head</b><small>Team comparison</small></span><i>›</i></a>
 </div>
-<div class="section-head"><h2><span class="live-pill"><span class="live-dot"></span> LIVE MATCH CENTER</span></h2><a href="/live">VIEW ALL →</a></div>
+<div class="section-head"><h2><span class="live-pill"><span class="live-dot"></span> LIVE MATCH CENTER</span></h2><a href="/live">VIEW ALL ↗</a></div>
 <div class="live-preview-card"><div id="homeLiveStatus" class="small">Checking live matches…</div><div id="homeLiveMatches"></div></div>
-<div class="home-bottom-links"><a href="/accuracy">🎯 Accuracy</a><a href="/arena">🏟️ Prediction Arena</a><a href="/notifications">🔔 Alerts</a></div>
+<div class="home-bottom-links"><a href="/accuracy">Accuracy</a><a href="/arena">Prediction Arena</a><a href="/notifications">Alerts</a></div>
 <script>
 (async()=>{
  const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1832,13 +1875,11 @@ body:has(.home-hero) .topbar{display:none}
 <div class="profile-hero"><div class="profile-avatar">♟</div><div><b>SFAI User</b><small>FOOTBALL FAN</small></div><span class="profile-crown">♛</span></div>
 <div class="settings-card">
  <a class="settings-item" href="/notifications"><span class="settings-icon">🔔</span><span><b>Notification Settings</b><small>Choose your match alerts</small></span><i>›</i></a>
- <div class="settings-item"><span class="settings-icon">🌐</span><span><b>Language</b><small>App display language</small></span><select id="sfaiLanguage" aria-label="Language"><option value="en">English</option><option value="am">አማርኛ</option></select></div>
  <a class="settings-item" href="/team"><span class="settings-icon">⭐</span><span><b>Favorite Teams</b><small>Manage team interests</small></span><i>›</i></a>
  <a class="settings-item" href="/history"><span class="settings-icon">🕘</span><span><b>Prediction History</b><small>Review saved analysis</small></span><i>›</i></a>
  <a class="settings-item" href="/accuracy"><span class="settings-icon">🎯</span><span><b>Performance Center</b><small>Verified model results</small></span><i>›</i></a>
  <a class="settings-item" href="/intelligence"><span class="settings-icon">🧠</span><span><b>About SFAI</b><small>Global Football Intelligence · v43</small></span><i>›</i></a>
 </div>
-<script>(()=>{const el=document.getElementById('sfaiLanguage');try{el.value=localStorage.getItem('sfai_language')||'en';}catch(e){}el.addEventListener('change',()=>{try{localStorage.setItem('sfai_language',el.value)}catch(e){}});})();</script>
 
 {% elif page == "notifications" %}
 <div class="screen-heading"><span class="screen-kicker">PERSONAL ALERTS</span><h1>Notification Settings</h1><p>Choose which football updates SFAI can notify you about.</p></div>
