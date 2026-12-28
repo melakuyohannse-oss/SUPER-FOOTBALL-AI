@@ -1,15 +1,19 @@
 # ============================================================
 # SUPER FOOTBALL AI
-# COMPLETE ALL-IN-ONE FLASK WEB APP + ADMIN ANALYTICS
-# PYDROID 3 COMPATIBLE
+# COMPLETE ALL-IN-ONE FLASK WEB APP + ADMIN ANALYTICS\n# UPDATE 65 — SFAI OWN HISTORICAL DATA ARCHIVE
+# UPDATE 71 — SFAI AUTOMATIC DATA COLLECTOR
+# UPDATE 70 — SFAI FOOTBALL DATABASE CORE
+# UPDATE 69 — SFAI LOCAL H2H + LICENSED PLAYER PHOTO ARCHIVE\n# PYDROID 3 COMPATIBLE
 # ============================================================
 
 import os
 import json
 import math
 import time
+import threading
 import re
 import html
+import unicodedata
 import sqlite3
 import uuid
 import hmac
@@ -20,10 +24,10 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from functools import wraps
+from functools import wraps, lru_cache
 from flask import (
     Flask, request, render_template_string, jsonify,
-    g, redirect, url_for, session as login_session
+    g, redirect, url_for, abort, session as login_session
 )
 
 # ============================================================
@@ -44,11 +48,13 @@ ANALYTICS_DB = os.path.join(
     "super_football_analytics.db"
 )
 
+# UPDATE 65: SFAI-owned historical football archive (independent of analytics DB).
+SFAI_FOOTBALL_DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sfai_football.db")
+
 # API credentials (replace with newly rotated keys after testing)
 FD_TOKEN = os.getenv("FD_TOKEN", "").strip()
 API_FOOTBALL_KEY = os.getenv("API_FOOTBALL_KEY", "").strip()
-ADMIN_PASSWORD = os.getenv("SUPER_FOOTBALL_ADMIN_PASSWORD", "")
-
+ADMIN_PASSWORD = os.getenv("SUPER_FOOTBALL_ADMIN_PASSWORD", "SuperBetET@2026#Admin").strip()
 app = Flask(__name__)
 
 # Public canonical origin. Set SITE_URL in Render if the deployment domain changes.
@@ -266,7 +272,8 @@ OPENFOOTBALL_COMPETITIONS = {
     "ELC": "en.2",
     "SAU1": "ksa.1",
     "SCO1": "sco.1",
-    "PPL": "por.1",
+    # OpenFootball uses pt.1 for Portugal; por.1 is the ESPN competition ID.
+    "PPL": "pt.1",
     "TUR1": "tur.1",
     "EFL1": "eng.3",
     "EFL2": "eng.4",
@@ -777,6 +784,59 @@ body:has(.sfai-home-v46) .app-bottom a{font-size:9px;letter-spacing:.4px}
 body:has(.sfai-home-v46) .app-bottom a.active{background:linear-gradient(180deg,#153b62,#0a1d34);color:#ffe078;box-shadow:inset 0 0 0 1px #3676a8}
 @media(min-width:700px){body:has(.sfai-home-v46) .wrap{max-width:820px}.sfai-home-v46{min-height:470px;padding:23px 25px}.home-hero-content{margin-top:32px}.sfai-home-v46 .hero-player-art{height:125px}.home-stat{padding:17px}.home-tools-grid{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:390px){.sfai-home-v46{min-height:420px;padding:15px}.home-hero-content{margin-top:21px}.home-hero-content h1{font-size:30px}.home-primary-action,.home-secondary-action{font-size:9px;padding:0 11px}.home-stat{padding-left:9px}.home-stat strong{font-size:22px}}
+/* Update 48 refinements */
+.sfai-home-v46{isolation:isolate;display:flex;flex-direction:column;justify-content:flex-start}
+.sfai-home-v46 .hero-player-art{pointer-events:none}
+.home-stat{transition:transform .18s ease,border-color .18s ease}
+.home-stat:active,.home-tool:active,.global-board-home-link:active{transform:translateY(1px) scale(.985)}
+.feature-match-card{overflow:hidden}
+.feature-match-body{display:flex;align-items:center;justify-content:space-around;gap:8px}
+.featured-team{min-width:0;flex:1}
+.featured-team b{overflow-wrap:anywhere}
+.home-bottom-links a{flex:1;text-align:center;text-decoration:none}
+@media(prefers-reduced-motion:reduce){.home-live-pulse{animation:none}.home-stat,.home-tool,.global-board-home-link{transition:none}}
+
+
+/* SFAI UPDATE 48 — PREMIUM HOME DASHBOARD STYLES (public PAGE template) */
+/* SFAI UPDATE 46 — PREMIUM HOME EXPERIENCE; existing APIs and page routes preserved */
+body:has(.sfai-home-v46){background:radial-gradient(ellipse at 50% -12%,#14529a55,transparent 46%),linear-gradient(180deg,#040d20,#020713 70%,#01040c)}
+body:has(.sfai-home-v46) .wrap{max-width:820px;padding:12px 14px 30px}
+.sfai-home-v46{min-height:450px;padding:19px;border:1px solid #389dff77;border-radius:26px;background:linear-gradient(180deg,#030c1d22,#030b1bd9 52%,#030b1b),url('https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=1400&q=85') center/cover;box-shadow:0 18px 50px #005adc33,inset 0 1px #ffffff19}
+.sfai-home-v46:before{background:radial-gradient(ellipse at 78% 58%,#00b5ff38,transparent 48%),linear-gradient(110deg,#020a1ae8,#020a1a1a 72%,#020a1a80)}
+.home-brand-mark{width:43px;height:43px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(145deg,#ffe27a,#c88a12);color:#09162c;font-size:29px;text-shadow:none;box-shadow:0 5px 18px #ffbe2348}
+.home-brand-title{font-size:26px;letter-spacing:1.5px;font-style:normal;line-height:1}.home-brand-sub{font-size:9px;letter-spacing:1.7px;color:#b9d8f6;margin-top:4px}
+.hero-bell{width:40px;height:40px;display:grid;place-items:center;border:1px solid #ffffff2a;border-radius:13px;background:#06172caa;font-size:20px}
+.home-hero-content{position:relative;z-index:2;max-width:480px;margin-top:27px}
+.home-live-label{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #40c8ff55;border-radius:30px;background:#062849aa;color:#a6eaff;font-size:9px;font-weight:900;letter-spacing:1.1px}
+.home-live-pulse{width:7px;height:7px;border-radius:50%;background:#20e5a0;box-shadow:0 0 12px #20e5a0;animation:sfaiPulse46 1.8s infinite}
+@keyframes sfaiPulse46{50%{opacity:.35;transform:scale(.78)}}
+.home-tagline{text-align:left;margin-top:15px;font-size:10px;letter-spacing:1.5px;color:#ffd96b}
+.home-hero-content h1{font-size:clamp(31px,7vw,48px);line-height:1.04;letter-spacing:-1.8px;margin:13px 0 10px;color:#fff;font-weight:950;text-shadow:0 5px 25px #0009}
+.home-hero-content h1 em{font-style:normal;color:#72dcff}.home-hero-content p{max-width:355px;margin:0;color:#c1d5eb;font-size:12px;line-height:1.65}
+.home-hero-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:19px}
+.home-primary-action,.home-secondary-action{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:12px;padding:0 15px;border-radius:12px;text-decoration:none;font-size:10px;font-weight:950;letter-spacing:.5px}
+.home-primary-action{background:linear-gradient(100deg,#ffd34c,#ffb51b);color:#152033;box-shadow:0 7px 22px #e9a91e40}.home-primary-action span{font-size:16px}
+.home-secondary-action{border:1px solid #8edfff70;background:#061b34bb;color:#d8f6ff}
+.sfai-home-v46 .hero-player-art{height:105px;margin:0 -8px -3px;opacity:.4;mix-blend-mode:screen}.sfai-home-v46 .hero-bottom-copy{font-size:8px;letter-spacing:1.1px;color:#a8c6e5}
+.home-stat-row{gap:9px;margin:13px 0 23px}.home-stat{position:relative;overflow:hidden;padding:14px 7px 12px 13px;border-radius:16px;border:1px solid #214b78;background:linear-gradient(145deg,#102846,#07152a);box-shadow:0 8px 22px #0004;text-align:left}
+.home-stat:after{content:"";position:absolute;width:58px;height:58px;right:-23px;top:-25px;border-radius:50%;background:#168cff1b}
+.home-stat strong{font-size:25px;color:#f5fbff;letter-spacing:-.7px}.home-stat small{font-size:9px;letter-spacing:1px;color:#83dfff}.home-stat span{display:block;margin-top:5px;font-size:8px;color:#8da8c7}
+.section-head{margin:23px 2px 11px}.section-head h2{font-size:16px;letter-spacing:-.25px}.section-head>a{display:flex;align-items:center;gap:5px;color:#73dfff;font-size:9px}
+.feature-match-card,.live-preview-card{border-radius:19px;border-color:#255783;background:linear-gradient(145deg,#102b4a,#071426);box-shadow:0 12px 30px #0005;padding:15px}
+.feature-match-meta{font-size:9px;letter-spacing:1px}.feature-match-body{min-height:124px}.featured-team img{width:51px;height:51px}.featured-team b{font-size:12px}.featured-vs{font-size:17px}.featured-vs small{font-size:9px}
+.feature-match-card .gold-cta{border-radius:12px;min-height:44px}
+.global-board-home-link{min-height:76px;margin:14px 0 20px;padding:15px;border-radius:18px;border-color:#238bb9;background:linear-gradient(110deg,#0d3157,#07506b 58%,#10284a);box-shadow:0 12px 28px #007dff20}
+.gbh-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:#ffffff12;color:#83eaff;font-size:25px}
+.gbh-copy b{font-size:12px;letter-spacing:.65px}.gbh-copy small{font-size:9px;line-height:1.45}
+.home-tools-grid{gap:9px}.home-tool{min-height:70px;padding:12px;border-radius:15px;border-color:#1b4774;background:linear-gradient(145deg,#102a48,#071426);transition:transform .18s,border-color .18s}
+.home-tool:active{transform:scale(.98);border-color:#42caff}.home-tool .tool-icon{width:37px;height:37px;display:grid;place-items:center;border-radius:12px;background:#0c3a65;color:#7ce3ff;font-size:20px}
+.home-tool b{font-size:11px}.home-tool small{font-size:9px}.live-preview-card{min-height:68px}
+.home-bottom-links{gap:8px;margin:14px 0}.home-bottom-links a{border-radius:12px;border-color:#234a70;background:#0b1e35;color:#bcd6f1;padding:12px 4px;font-size:9px}
+body:has(.sfai-home-v46) .app-bottom{background:#020814f5;border-top:1px solid #1a4774;backdrop-filter:blur(18px)}
+body:has(.sfai-home-v46) .app-bottom a{font-size:9px;letter-spacing:.4px}
+body:has(.sfai-home-v46) .app-bottom a.active{background:linear-gradient(180deg,#153b62,#0a1d34);color:#ffe078;box-shadow:inset 0 0 0 1px #3676a8}
+@media(min-width:700px){body:has(.sfai-home-v46) .wrap{max-width:820px}.sfai-home-v46{min-height:470px;padding:23px 25px}.home-hero-content{margin-top:32px}.sfai-home-v46 .hero-player-art{height:125px}.home-stat{padding:17px}.home-tools-grid{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:390px){.sfai-home-v46{min-height:420px;padding:15px}.home-hero-content{margin-top:21px}.home-hero-content h1{font-size:30px}.home-primary-action,.home-secondary-action{font-size:9px;padding:0 11px}.home-stat{padding-left:9px}.home-stat strong{font-size:22px}}
 
 </style>
 </head>
@@ -932,6 +992,13 @@ td{color:#e2edff}
     .wrap{padding:9px}
     .metric strong{font-size:25px}
 }
+
+/* UPDATE 52 — integrated Global AI Board home snapshot */
+.home-global-preview{margin:12px 0 22px;padding:16px;border:1px solid #1b668e;border-radius:18px;background:radial-gradient(ellipse at 100% 0%,#12486a 0%,transparent 48%),linear-gradient(145deg,#0c2039,#071426 72%);box-shadow:0 12px 30px #00101f88;color:#edf7ff;overflow:hidden}
+.home-global-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.home-global-kicker{font-size:9px;font-weight:900;letter-spacing:1.5px;color:#61dff4}.home-global-head h2{font-size:19px;margin:5px 0}.home-global-head p{font-size:11px;color:#9db8d2;margin:0;line-height:1.5}.home-global-live{white-space:nowrap;font-size:9px;font-weight:900;color:#9ff2d0;border:1px solid #287d68;background:#0c3c3a;padding:6px 8px;border-radius:20px}.home-global-live i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#5ce6a6;margin-right:4px;box-shadow:0 0 8px #5ce6a6}
+.home-global-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}.home-global-stats>div{padding:10px 8px;border:1px solid #214461;border-radius:12px;background:#0a1b2e}.home-global-stats b{display:block;color:#4bd9ed;font-size:22px;font-weight:900}.home-global-stats small{display:block;margin-top:3px;color:#92abc3;font-size:8px;letter-spacing:.7px;font-weight:800}.home-board-picks{display:grid;gap:8px}.home-board-pick{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:11px;border-radius:12px;background:#102943;border:1px solid #244b68}.home-board-pick>div{min-width:0}.home-board-pick b{display:block;font-size:11px;color:#f4f8ff}.home-board-pick b span{color:#f4c95f;padding:0 3px}.home-board-pick small{display:block;color:#94b0c9;font-size:9px;margin-top:4px}.home-board-pick>strong{text-align:right;color:#a7d9ef;font-size:9px;white-space:nowrap}.home-board-pick em{display:block;color:#ffd46c;font-size:15px;font-style:normal;margin-top:3px}.home-board-loading,.home-board-empty{padding:12px;border-radius:11px;background:#0a1b2e;color:#9eb9d2;font-size:10px;line-height:1.5}.home-board-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;color:#7796b2;font-size:9px}.home-board-foot a{color:#72e3f5;font-weight:900;text-decoration:none;white-space:nowrap}
+@media(max-width:390px){.home-global-preview{padding:12px}.home-global-head h2{font-size:17px}.home-board-pick{align-items:flex-start;flex-direction:column}.home-board-pick>strong{text-align:left}.home-board-foot{align-items:flex-start;flex-direction:column}}
+
 </style>
 </head>
 
@@ -1780,6 +1847,207 @@ body:has(.home-hero) .topbar{display:none}
 
 @media(max-width:380px){.home-hero{min-height:325px;padding:13px}.hero-player-art{height:165px}.home-brand-title{font-size:24px}.home-stat strong{font-size:19px}.home-tool{padding:10px 7px;gap:7px}.home-tool b{font-size:10px}.screen-heading h1{font-size:22px}}
 
+
+/* UPDATE 49 — FORCE PUBLIC HOME PREMIUM VISUAL SYSTEM
+   Loaded last in PAGE so older legacy rules cannot silently override it. */
+body:has(.sfai-home-v46){
+  background:
+    radial-gradient(ellipse at 85% 5%,rgba(0,191,255,.18),transparent 35%),
+    radial-gradient(ellipse at 5% 30%,rgba(18,89,190,.22),transparent 38%),
+    linear-gradient(180deg,#030b1a 0%,#06142a 48%,#020814 100%) !important;
+  color:#f5f9ff !important;
+}
+body:has(.sfai-home-v46) .wrap{
+  width:min(100% - 22px,900px) !important;
+  max-width:900px !important;
+  padding:12px 0 112px !important;
+}
+body:has(.sfai-home-v46) .home-hero.sfai-home-v46{
+  position:relative !important; isolation:isolate !important; overflow:hidden !important;
+  min-height:0 !important; display:flex !important; flex-direction:column !important;
+  justify-content:space-between !important; gap:12px !important;
+  padding:19px !important; margin:4px 0 15px !important;
+  border:1px solid rgba(92,190,255,.55) !important; border-radius:27px !important;
+  background:
+    linear-gradient(115deg,rgba(2,10,26,.98) 0%,rgba(3,20,45,.91) 48%,rgba(4,26,53,.52) 100%),
+    url('https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=1400&q=85') center/cover !important;
+  box-shadow:0 22px 55px rgba(0,91,210,.24),inset 0 1px 0 rgba(255,255,255,.12) !important;
+}
+body:has(.sfai-home-v46) .home-hero.sfai-home-v46:before{
+  content:"" !important; position:absolute !important; inset:0 !important; z-index:-1 !important;
+  background:
+    radial-gradient(ellipse at 82% 45%,rgba(0,196,255,.25),transparent 42%),
+    linear-gradient(90deg,rgba(1,8,22,.38),transparent 75%) !important;
+}
+body:has(.sfai-home-v46) .home-hero-top{
+  display:flex !important; align-items:center !important; gap:10px !important;
+  min-height:42px !important;
+}
+body:has(.sfai-home-v46) .home-brand-mark{
+  width:44px !important;height:44px !important;display:grid !important;place-items:center !important;
+  border:1px solid rgba(255,216,91,.5) !important;border-radius:14px !important;
+  background:linear-gradient(145deg,#5a4311,#171d2c) !important;
+  color:#ffe17a !important;font-size:29px !important;
+}
+body:has(.sfai-home-v46) .home-brand-title{font-size:25px !important;line-height:1 !important;letter-spacing:1.5px !important;color:#fff !important}
+body:has(.sfai-home-v46) .home-brand-sub{font-size:9px !important;letter-spacing:1.8px !important;color:#8ecfff !important}
+body:has(.sfai-home-v46) .hero-bell{
+  margin-left:auto !important;width:38px !important;height:38px !important;display:grid !important;
+  place-items:center !important;border:1px solid #ffffff2c !important;border-radius:12px !important;
+  background:#ffffff0c !important;font-size:19px !important;
+}
+body:has(.sfai-home-v46) .home-hero-content{
+  position:relative !important;z-index:2 !important;max-width:570px !important;
+  margin:20px 0 0 !important;
+}
+body:has(.sfai-home-v46) .home-live-label{
+  display:inline-flex !important;align-items:center !important;gap:8px !important;
+  padding:7px 10px !important;border:1px solid #00c8ff55 !important;border-radius:99px !important;
+  background:#00a9ed18 !important;color:#8ceaff !important;font-size:9px !important;
+  font-weight:900 !important;letter-spacing:1.3px !important;
+}
+body:has(.sfai-home-v46) .home-live-pulse{
+  width:7px !important;height:7px !important;border-radius:50% !important;background:#22e6a2 !important;
+  box-shadow:0 0 12px #22e6a2 !important;
+}
+body:has(.sfai-home-v46) .home-tagline{
+  margin:13px 0 8px !important;text-align:left !important;color:#ffd76b !important;
+  font-size:10px !important;letter-spacing:1.6px !important;font-weight:950 !important;
+}
+body:has(.sfai-home-v46) .home-hero-content h1{
+  margin:8px 0 11px !important;max-width:560px !important;
+  font-size:clamp(34px,8vw,59px) !important;line-height:.99 !important;
+  letter-spacing:-2px !important;font-weight:1000 !important;color:#fff !important;
+  text-shadow:0 8px 28px #0009 !important;
+}
+body:has(.sfai-home-v46) .home-hero-content h1 em{
+  color:#69dcff !important;font-style:normal !important;
+  text-shadow:0 0 25px #00bfff55 !important;
+}
+body:has(.sfai-home-v46) .home-hero-content p{
+  max-width:390px !important;margin:0 !important;color:#c5d8ef !important;
+  font-size:12px !important;line-height:1.7 !important;
+}
+body:has(.sfai-home-v46) .home-hero-actions{
+  display:flex !important;gap:9px !important;flex-wrap:wrap !important;margin-top:18px !important;
+}
+body:has(.sfai-home-v46) .home-primary-action,
+body:has(.sfai-home-v46) .home-secondary-action{
+  min-height:43px !important;display:inline-flex !important;align-items:center !important;
+  justify-content:center !important;padding:0 15px !important;border-radius:12px !important;
+  font-size:10px !important;font-weight:950 !important;letter-spacing:.6px !important;
+  text-decoration:none !important;
+}
+body:has(.sfai-home-v46) .home-primary-action{
+  color:#071323 !important;background:linear-gradient(110deg,#ffe58b,#ffc83d) !important;
+  box-shadow:0 8px 22px #ffca3b35 !important;border:1px solid #fff0b2 !important;
+}
+body:has(.sfai-home-v46) .home-secondary-action{
+  color:#e7f7ff !important;background:#ffffff0d !important;
+  border:1px solid #80cfff66 !important;backdrop-filter:blur(10px) !important;
+}
+body:has(.sfai-home-v46) .sfai-home-v46 .hero-player-art,
+body:has(.sfai-home-v46) .hero-player-art{
+  height:100px !important;margin:0 -5px -8px !important;opacity:.46 !important;
+  background-position:center 42% !important;
+}
+body:has(.sfai-home-v46) .hero-bottom-copy{
+  display:flex !important;justify-content:center !important;gap:9px !important;
+  flex-wrap:wrap !important;margin:0 !important;color:#b4d8f5 !important;
+  font-size:8px !important;letter-spacing:1.2px !important;
+}
+body:has(.sfai-home-v46) .home-stat-row{
+  display:grid !important;grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  gap:9px !important;margin:0 0 23px !important;
+}
+body:has(.sfai-home-v46) .home-stat{
+  min-width:0 !important;padding:14px 8px !important;border:1px solid #28629a !important;
+  border-radius:16px !important;background:linear-gradient(145deg,#102b4c,#07162b) !important;
+  box-shadow:inset 0 1px #ffffff12,0 8px 20px #0003 !important;
+}
+body:has(.sfai-home-v46) .home-stat strong{font-size:21px !important;color:#fff !important}
+body:has(.sfai-home-v46) .home-stat small{font-size:9px !important;color:#82dfff !important;letter-spacing:1px !important}
+body:has(.sfai-home-v46) .home-stat span{display:block !important;margin-top:5px !important;color:#a9bfd9 !important;font-size:9px !important}
+body:has(.sfai-home-v46) .section-head{
+  display:flex !important;align-items:center !important;justify-content:space-between !important;
+  margin:22px 2px 11px !important;
+}
+body:has(.sfai-home-v46) .section-head h2{font-size:16px !important;font-weight:950 !important;color:#f4f8ff !important}
+body:has(.sfai-home-v46) .section-head a{color:#70dfff !important;font-size:9px !important;letter-spacing:.8px !important}
+body:has(.sfai-home-v46) .feature-match-card,
+body:has(.sfai-home-v46) .live-preview-card{
+  padding:15px !important;margin:0 0 13px !important;border:1px solid #24517f !important;
+  border-radius:18px !important;background:linear-gradient(145deg,#0c203b,#061327) !important;
+  box-shadow:0 12px 28px #0004 !important;
+}
+body:has(.sfai-home-v46) .feature-match-meta{
+  display:flex !important;justify-content:space-between !important;gap:8px !important;
+  color:#8bb6dc !important;font-size:9px !important;font-weight:900 !important;letter-spacing:1px !important;
+}
+body:has(.sfai-home-v46) .feature-match-body{
+  display:grid !important;grid-template-columns:minmax(0,1fr) 62px minmax(0,1fr) !important;
+  align-items:center !important;gap:7px !important;min-height:90px !important;
+}
+body:has(.sfai-home-v46) .featured-team{
+  min-width:0 !important;display:flex !important;flex-direction:column !important;
+  align-items:center !important;justify-content:center !important;gap:7px !important;
+  text-align:center !important;color:#fff !important;font-size:11px !important;
+}
+body:has(.sfai-home-v46) .featured-team img{width:35px !important;height:35px !important;object-fit:contain !important}
+body:has(.sfai-home-v46) .featured-vs{text-align:center !important;color:#ffd76b !important;font-weight:1000 !important;font-size:14px !important}
+body:has(.sfai-home-v46) .featured-vs small{display:block !important;margin-top:5px !important;color:#8eabc9 !important;font-size:8px !important;font-weight:600 !important}
+body:has(.sfai-home-v46) .gold-cta{
+  display:flex !important;align-items:center !important;justify-content:space-between !important;
+  margin-top:8px !important;padding:12px 13px !important;border-radius:11px !important;
+  background:linear-gradient(100deg,#f8d875,#f2b933) !important;color:#111d2c !important;
+  font-size:10px !important;font-weight:1000 !important;text-decoration:none !important;
+}
+body:has(.sfai-home-v46) .global-board-home-link{
+  margin:14px 0 20px !important;padding:16px !important;border-radius:17px !important;
+  border:1px solid #1689d5 !important;background:linear-gradient(110deg,#102d55,#07536b 68%,#102c50) !important;
+  box-shadow:0 10px 26px #007dff22 !important;
+}
+body:has(.sfai-home-v46) .gbh-copy b{font-size:12px !important;letter-spacing:.7px !important}
+body:has(.sfai-home-v46) .home-tools-grid{
+  display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:9px !important;
+}
+body:has(.sfai-home-v46) .home-tool{
+  min-width:0 !important;min-height:75px !important;padding:12px !important;
+  border:1px solid #204a76 !important;border-radius:15px !important;
+  background:linear-gradient(145deg,#0d2544,#07162a) !important;
+}
+body:has(.sfai-home-v46) .home-tool b{font-size:11px !important;color:#f3f8ff !important}
+body:has(.sfai-home-v46) .home-tool small{font-size:9px !important;color:#93b3d3 !important}
+body:has(.sfai-home-v46) .home-tool .tool-icon{font-size:22px !important}
+body:has(.sfai-home-v46) .live-pill{color:#ff8395 !important}
+body:has(.sfai-home-v46) .home-bottom-links{
+  display:flex !important;justify-content:center !important;gap:17px !important;
+  flex-wrap:wrap !important;margin:18px 0 5px !important;
+}
+body:has(.sfai-home-v46) .home-bottom-links a{color:#8bb6dc !important;font-size:10px !important}
+body:has(.sfai-home-v46) .app-bottom{
+  background:rgba(2,8,20,.96) !important;border-top:1px solid #1a4774 !important;
+  backdrop-filter:blur(18px) !important;
+}
+@media(min-width:700px){
+ body:has(.sfai-home-v46) .wrap{max-width:900px !important}
+ body:has(.sfai-home-v46) .home-hero.sfai-home-v46{min-height:430px !important;padding:27px 30px !important}
+ body:has(.sfai-home-v46) .home-hero-content{margin-top:30px !important}
+ body:has(.sfai-home-v46) .home-stat{padding:17px !important}
+ body:has(.sfai-home-v46) .home-tools-grid{grid-template-columns:repeat(4,minmax(0,1fr)) !important}
+}
+@media(max-width:390px){
+ body:has(.sfai-home-v46) .wrap{width:calc(100% - 18px) !important}
+ body:has(.sfai-home-v46) .home-hero.sfai-home-v46{padding:15px !important;border-radius:21px !important}
+ body:has(.sfai-home-v46) .home-hero-content h1{font-size:34px !important}
+ body:has(.sfai-home-v46) .home-primary-action,body:has(.sfai-home-v46) .home-secondary-action{font-size:9px !important;padding:0 10px !important}
+ body:has(.sfai-home-v46) .home-stat{padding:11px 5px !important}
+ body:has(.sfai-home-v46) .home-stat strong{font-size:18px !important}
+}
+@media(prefers-reduced-motion:reduce){
+ body:has(.sfai-home-v46) *,body:has(.sfai-home-v46) *:before,body:has(.sfai-home-v46) *:after{animation:none !important;transition:none !important;scroll-behavior:auto !important}
+}
+
 </style>
 </head>
 
@@ -1842,13 +2110,14 @@ body:has(.home-hero) .topbar{display:none}
  <div class="hero-bottom-copy"><span>AI ANALYSIS</span><b>FOOTBALL DATA</b><span>GLOBAL INTELLIGENCE</span></div>
 </section>
 <div class="home-stat-row">
- <a class="home-stat" href="/table"><strong>42+</strong><small>LEAGUES</small><span>Global coverage</span></a>
+ <a class="home-stat" href="/table"><strong>GLOBAL</strong><small>LEAGUES</small><span>Explore competitions</span></a>
  <a class="home-stat" href="/accuracy"><strong>AI</strong><small>ANALYSIS</small><span>Data-led insights</span></a>
- <a class="home-stat" href="/history"><strong>1.6K+</strong><small>MATCHES</small><span>Prediction records</span></a>
+ <a class="home-stat" href="/live"><strong>LIVE</strong><small>MATCH CENTER</small><span>Follow match action</span></a>
 </div>
 <div class="section-head"><h2>Upcoming Matches</h2><a href="/fixtures">VIEW ALL ↗</a></div>
 <div class="feature-match-card"><div class="feature-match-meta"><span>FEATURED FIXTURE</span><span id="homeFixtureLeague">GLOBAL</span></div><div id="homeFeaturedMatch" class="feature-match-body"><div class="feature-loading">Loading upcoming matches…</div></div><a id="homePredictLink" class="gold-cta" href="/prediction">VIEW MATCH ANALYSIS <span>→</span></a></div>
 <a href="/smart-board" class="global-board-home-link"><span class="gbh-icon">✦</span><span class="gbh-copy"><b>SFAI GLOBAL AI BOARD</b><small>Global fixtures · Deep market analysis · AI intelligence</small></span><span class="gbh-arrow">→</span></a>
+<!-- UPDATE 55: Snapshot text removed; the SFAI GLOBAL AI BOARD navigation card remains above. -->
 <div class="section-head"><h2>SFAI Intelligence</h2><a href="/intelligence">EXPLORE ↗</a></div>
 <div class="home-tools-grid">
  <a class="home-tool" href="/prediction"><span class="tool-icon">⚽</span><span><b>Match Prediction</b><small>Deep AI analysis</small></span><i>›</i></a>
@@ -1867,6 +2136,7 @@ body:has(.home-hero) .topbar{display:none}
  catch(e){document.getElementById('homeFeaturedMatch').innerHTML='<div class="feature-loading">Fixtures are temporarily unavailable. Try again shortly.</div>';}
  try{const r=await fetch('/api/live',{headers:{'Accept':'application/json'}});const d=await r.json();if(!r.ok)throw Error();const ms=(d.matches||[]).slice(0,2);document.getElementById('homeLiveStatus').textContent=ms.length?`${ms.length} live match(es) right now`:'No live matches at this moment';document.getElementById('homeLiveMatches').innerHTML=ms.map(m=>`<div class="live-preview-row">${team(m.home,m.home_logo)}<strong>${safe(m.home_score??'–')} : ${safe(m.away_score??'–')}</strong>${team(m.away,m.away_logo)}</div>`).join('');}
  catch(e){document.getElementById('homeLiveStatus').textContent='Live scores are temporarily unavailable.';}
+
 })();
 </script>
 
@@ -2216,46 +2486,93 @@ Form sample: {{prediction.home_played}} home-team matches, {{prediction.away_pla
 {% endif %}
 </div>
 
-{% elif page == "table" or page == "finished" %}
+{% elif page == "table" %}
+<style>
+.sfai-table-shell{padding:0;overflow:hidden;border:1px solid #234b76;background:linear-gradient(155deg,#0b1d36,#071326 65%,#06101f);border-radius:22px;box-shadow:0 16px 38px #0005}
+.sfai-table-hero{padding:19px 17px 15px;background:radial-gradient(ellipse at 90% 0%,#087fbd44,transparent 48%),linear-gradient(120deg,#102d50,#0a1c35);border-bottom:1px solid #27517b}
+.sfai-table-kicker{font-size:9px;font-weight:900;letter-spacing:1.7px;color:#78dfff}.sfai-table-hero h2{margin:8px 0 5px;color:#fff;font-size:23px;letter-spacing:-.5px}.sfai-table-hero p{margin:0;color:#9db9d8;font-size:11px;line-height:1.5}
+.sfai-table-form{display:flex;gap:9px;align-items:end;padding:14px 15px;border-bottom:1px solid #1b3859}.sfai-table-form label{display:block;margin:0 0 6px;color:#8fb0d2;font-size:10px;font-weight:800;letter-spacing:.7px}.sfai-table-form .sfai-select-wrap{flex:1;min-width:0}.sfai-table-form select{width:100%;min-height:43px;margin:0;padding:0 12px;border:1px solid #31577f;border-radius:11px;background:#07172c;color:#f1f7ff;font-size:12px}.sfai-table-form button{width:auto;min-height:43px;margin:0;padding:0 15px;border:0;border-radius:11px;background:linear-gradient(100deg,#ffd45d,#f3a91d);color:#18243a;font-size:10px;font-weight:950;white-space:nowrap}
+.sfai-table-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:13px 14px}.sfai-table-metric{padding:11px;border:1px solid #1f456c;border-radius:13px;background:linear-gradient(145deg,#102a49,#09182d)}.sfai-table-metric span{display:block;color:#83a6c9;font-size:9px;letter-spacing:.7px}.sfai-table-metric b{display:block;margin-top:5px;color:#f5fbff;font-size:20px;line-height:1.1}.sfai-table-metric small{display:block;margin-top:4px;color:#6f91b6;font-size:8px}
+.sfai-table-caption{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 15px 11px;color:#91accb;font-size:10px}.sfai-table-caption strong{color:#d8eaff}.sfai-table-scroll{overflow-x:auto;padding:0 10px 12px;scrollbar-width:thin;scrollbar-color:#31577f #071326}.sfai-standings{width:100%;min-width:570px;border-collapse:separate;border-spacing:0;font-size:11px}.sfai-standings th{padding:11px 8px;background:#102846;color:#86b7df;text-align:center;font-size:9px;letter-spacing:.7px;border-top:1px solid #24496f;border-bottom:1px solid #24496f}.sfai-standings th:nth-child(2){text-align:left}.sfai-standings td{padding:10px 8px;text-align:center;color:#d5e4f5;border-bottom:1px solid #1b3452;font-variant-numeric:tabular-nums}.sfai-standings tbody tr{background:#0a1a30}.sfai-standings tbody tr:nth-child(even){background:#0d2039}.sfai-standings tbody tr:hover{background:#153556}.sfai-standings tbody tr:first-child td:first-child{color:#ffd45d;font-weight:950}.sfai-standings td:first-child{width:38px;color:#91abc8;font-weight:800}.sfai-standings td:last-child{color:#ffe083;font-weight:950}.sfai-team-cell{display:flex;align-items:center;gap:9px;min-width:170px;text-align:left}.sfai-team-cell img{width:25px;height:25px;object-fit:contain;flex:0 0 25px}.sfai-team-fallback{width:25px;height:25px;display:grid;place-items:center;border-radius:50%;background:#17385a;color:#9bdfff;font-size:13px}.sfai-team-cell b{color:#f1f6ff;font-size:11px;font-weight:750}.sfai-gd-positive{color:#50dba5!important}.sfai-gd-negative{color:#ff9a9a!important}.sfai-table-foot{padding:0 15px 15px;color:#6f8eaf;font-size:9px;line-height:1.5}
+.sfai-table-empty{margin:15px;padding:16px;border:1px dashed #31577f;border-radius:13px;color:#a9c1dc;font-size:12px;line-height:1.6;background:#09182b}
+@media(max-width:430px){.sfai-table-form{align-items:stretch;flex-direction:column}.sfai-table-form button{width:100%}.sfai-table-hero h2{font-size:21px}.sfai-table-metric{padding:9px}.sfai-table-metric b{font-size:18px}}
+</style>
+<section class="sfai-table-shell">
+ <header class="sfai-table-hero"><div class="sfai-table-kicker">SFAI • OFFICIAL COMPETITION DATA</div><h2>🏆 League Standings</h2><p>Track the race for the title with verified team positions, points and goal statistics.</p></header>
+ <form method="post" class="sfai-table-form"><div class="sfai-select-wrap"><label for="sfaiLeagueSelect">SELECT COMPETITION</label><select id="sfaiLeagueSelect" name="competition">{% for c,n in competitions.items() %}<option value="{{c}}" {% if selected==c %}selected{% endif %}>{{n}}</option>{% endfor %}</select></div><button type="submit">LOAD TABLE ↗</button></form>
+ {% if rows %}
+ <div class="sfai-table-metrics"><div class="sfai-table-metric"><span>TEAMS</span><b>{{rows|length}}</b><small>In this table</small></div><div class="sfai-table-metric"><span>LEADER</span><b style="font-size:14px;overflow-wrap:anywhere">{{rows[0][1]}}</b><small>Current top position</small></div><div class="sfai-table-metric"><span>TOP POINTS</span><b>{{rows[0][9]}}</b><small>Points earned</small></div></div>
+ <div class="sfai-table-caption"><span><strong>{{competitions.get(selected, selected)}}</strong> · Standings</span><span>Updated from data provider</span></div>
+ <div class="sfai-table-scroll"><table class="sfai-standings"><thead><tr><th>POS</th><th>CLUB</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>PTS</th></tr></thead><tbody>
+ {% for row in rows %}<tr><td>{% if row[0] == 1 %}♛{% else %}{{row[0]}}{% endif %}</td><td><div class="sfai-team-cell">{% if row|length > 10 and row[10] %}<img src="{{row[10]}}" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">{% endif %}<span class="sfai-team-fallback" {% if row|length > 10 and row[10] %}style="display:none"{% endif %}>⚽</span><b>{{row[1]}}</b></div></td><td>{{row[2]}}</td><td>{{row[3]}}</td><td>{{row[4]}}</td><td>{{row[5]}}</td><td>{{row[6]}}</td><td>{{row[7]}}</td><td class="{% if row[8] > 0 %}sfai-gd-positive{% elif row[8] < 0 %}sfai-gd-negative{% endif %}">{% if row[8] > 0 %}+{% endif %}{{row[8]}}</td><td>{{row[9]}}</td></tr>{% endfor %}
+ </tbody></table></div><div class="sfai-table-foot">P: Played · W: Won · D: Drawn · L: Lost · GF: Goals For · GA: Goals Against · GD: Goal Difference · PTS: Points. Official provider positions are preserved; incomplete tables are not displayed.</div>
+ {% else %}<div class="sfai-table-empty">Select a competition and tap <b>LOAD TABLE</b> to view its latest verified standings. Knockout cups do not have a regular league table.</div>{% endif %}
+</section>
 
-<div class="card">
-<h2>{{title}}</h2>
-<form method="post">
-<label>Competition</label>
-<select name="competition">
-{% for c,n in competitions.items() %}
-<option value="{{c}}" {% if selected==c %}selected{% endif %}>{{n}}</option>
-{% endfor %}
-</select>
-<button>LOAD DATA</button>
-</form>
+{% elif page == "finished" %}
+<div class="card"><h2>{{title}}</h2><form method="post"><label>Competition</label><select name="competition">{% for c,n in competitions.items() %}<option value="{{c}}" {% if selected==c %}selected{% endif %}>{{n}}</option>{% endfor %}</select><button>LOAD DATA</button></form>{% if rows %}<div class="table-wrap"><table><thead><tr>{% for h in headers %}<th>{{h}}</th>{% endfor %}</tr></thead><tbody>{% for row in rows %}<tr>{% for cell in row %}<td>{{cell}}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}</div>
 
-{% if rows %}
-<div class="table-wrap">
-<table>
-<thead>
-<tr>{% for h in headers %}<th>{{h}}</th>{% endfor %}</tr>
-</thead>
-<tbody>
-{% for row in rows %}
-<tr>
-{% for cell in row %}
-{% if page == "table" and loop.index0 == 1 %}
-<td><div class="table-team">{% if row|length > 10 and row[10] %}<img src="{{row[10]}}" alt="" loading="lazy" onerror="this.style.display='none'">{% endif %}<span>{{cell}}</span></div></td>
-{% elif not (page == "table" and loop.index0 > 9) %}
-<td>{{cell}}</td>
-{% endif %}
-{% endfor %}
-</tr>
-{% endfor %}
-</tbody>
-</table>
-</div>
-{% endif %}
-</div>
+{% elif page == "match_center" %}
+<style>
+.mc-shell{overflow:hidden;border:1px solid #214b75;border-radius:20px;background:#07172b;box-shadow:0 14px 36px #0005}
+.mc-hero{padding:20px 14px 17px;text-align:center;background:radial-gradient(ellipse at 50% 0%,#087fbd55,transparent 65%),linear-gradient(135deg,#102b4b,#071426);border-bottom:1px solid #24496d}
+.mc-league{font-size:10px;letter-spacing:1.2px;font-weight:900;color:#79cfff;text-transform:uppercase}.mc-date{margin-top:6px;color:#8eaaca;font-size:11px}
+.mc-scoreline{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin:19px 0 8px}.mc-team{min-width:0;color:#f2f7ff;font-weight:850;font-size:13px}.mc-team small{display:block;margin-top:8px;color:#91abc8;font-size:10px;font-weight:600}.mc-team.right{text-align:right}.mc-team.left{text-align:left}.mc-score{font-size:28px;font-weight:950;color:#fff;white-space:nowrap;font-variant-numeric:tabular-nums}.mc-status{color:#69d7ff;font-size:10px;font-weight:900;letter-spacing:1px}
+.mc-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:10px;background:#091a30;border-bottom:1px solid #1b3a5b;position:sticky;top:0;z-index:5}.mc-tab{width:100%;min-width:0;border:1px solid #294d72;border-radius:10px;background:#0c2340;color:#a9bfd8;padding:11px 4px;font-size:10px;font-weight:950;letter-spacing:.25px;min-height:43px;white-space:nowrap;transition:background .15s,border-color .15s}.mc-tab.active{background:linear-gradient(135deg,#07517c,#123b61);border-color:#20b8ed;color:#9ceaff;box-shadow:inset 0 -2px #29c7f4}.mc-tab:focus-visible{outline:2px solid #ffd45c;outline-offset:2px}@media(min-width:600px){.mc-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.mc-panel{padding:14px;min-height:190px}.mc-section-title{margin:5px 0 12px;color:#ffd45c;font-size:12px;font-weight:950;letter-spacing:1px}.mc-card{padding:13px;margin:9px 0;border:1px solid #24496d;border-radius:14px;background:linear-gradient(145deg,#0d2542,#091a30)}.mc-muted{color:#9bb3ce;font-size:11px;line-height:1.65}.mc-row{display:flex;justify-content:space-between;gap:12px;padding:11px 3px;border-bottom:1px solid #1e3b5c;color:#c0d1e4;font-size:11px}.mc-row b{color:#f3f7ff;text-align:right}.mc-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.mc-player{padding:10px;border-radius:9px;background:#102b49;margin:5px 0;color:#e0efff;font-size:11px}.mc-result{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;padding:12px 8px;border-bottom:1px solid #1b3553;color:#dcecff;font-size:11px}.mc-result>span:last-child{text-align:right}.mc-result .score{font-weight:950;color:#fff;white-space:nowrap}.mc-result .date{display:block;color:#86a5c5;font-size:9px;margin-top:4px}.mc-back{display:inline-block;margin:12px 0;color:#7bdfff;font-size:11px;font-weight:850;text-decoration:none}.mc-loading{display:flex;align-items:center;gap:10px;padding:18px;color:#a9c2dd;font-size:12px}.mc-spinner{width:17px;height:17px;border:2px solid #315477;border-top-color:#32c9f5;border-radius:50%;animation:mcspin .7s linear infinite;flex:0 0 auto}@keyframes mcspin{to{transform:rotate(360deg)}}.mc-status-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:20px;background:#0b3150;color:#8ce5ff;font-size:9px;font-weight:900}.mc-metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0}.mc-metric{padding:10px 7px;border:1px solid #214568;border-radius:11px;background:#0b2039;text-align:center}.mc-metric b{display:block;color:#fff;font-size:17px}.mc-metric small{display:block;color:#8da9c8;font-size:9px;margin-top:4px}@media(max-width:380px){.mc-form-grid{grid-template-columns:1fr}.mc-tab{min-width:70px;padding:11px 9px;font-size:9px}}
+.sfai-fixture-open{display:grid!important;grid-template-columns:1fr auto 1fr;gap:8px;text-decoration:none;color:inherit;cursor:pointer}.sfai-fixture-open:active{background:#17395c}.sfai-open-hint{display:block;color:#69d7ff;font-size:8px;font-weight:900;margin-top:5px;letter-spacing:.5px}
+
+
+/* UPDATE 62 — fix UPDATE 61 CSS placement: keep premium styles inside the Match Center style element */
+/* UPDATE 61 — premium visual Match Center */
+.mc-hero{position:relative;overflow:hidden;padding:22px 14px 18px;background:radial-gradient(ellipse at 15% 0%,#00b7ff33,transparent 42%),radial-gradient(ellipse at 85% 5%,#9b5cff2b,transparent 42%),linear-gradient(135deg,#102b4b,#071426 70%)}
+.mc-scoreline{max-width:680px;margin:20px auto 10px}.mc-team{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12px}.mc-team.right,.mc-team.left{text-align:center}.mc-team-logo{width:48px;height:48px;object-fit:contain;filter:drop-shadow(0 5px 9px #0008)}
+.mc-score{font-size:clamp(28px,7vw,38px);letter-spacing:2px;text-shadow:0 3px 18px #28b9ff55}.mc-status{display:inline-block;padding:5px 10px;border:1px solid #2b719a;border-radius:30px;background:#092b47}
+.mc-tabs{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:5px;padding:10px 7px}.mc-tab{font-size:9px;letter-spacing:.4px;border-radius:12px}.mc-tab[data-tab="lineups"].active{background:linear-gradient(135deg,#087b55,#0c4a50);border-color:#39e0a0;color:#a8ffdb;box-shadow:inset 0 -2px #39e0a0}.mc-tab[data-tab="h2h"].active{background:linear-gradient(135deg,#6742a4,#352c69);border-color:#b99aff;color:#e4d7ff;box-shadow:inset 0 -2px #b99aff}.mc-tab[data-tab="comparison"].active{background:linear-gradient(135deg,#8b5b13,#5a3b15);border-color:#f6c75a;color:#ffe8a5;box-shadow:inset 0 -2px #f6c75a}.mc-tab[data-tab="stats"].active{background:linear-gradient(135deg,#075b87,#123b61);border-color:#20b8ed;color:#9ceaff}
+.mc-panel{background:linear-gradient(180deg,#081a30,#071426)}.mc-section-title{display:flex;align-items:center;gap:8px;margin:8px 0 13px;font-size:12px}.mc-section-title:before{content:"";width:4px;height:15px;border-radius:5px;background:linear-gradient(#36d6ff,#8e7bff)}
+.mc-card{box-shadow:0 7px 18px #0002}.mc-team-lineup{overflow:hidden;padding:0;border-color:#236b58;background:linear-gradient(155deg,#0d493c,#082b2b 75%)}.mc-team-lineup-head{display:flex;align-items:center;gap:10px;padding:13px 14px;background:#ffffff09;border-bottom:1px solid #ffffff17}.mc-team-lineup-head img{width:34px;height:34px;object-fit:contain}.mc-team-lineup-head b{color:#eafff5;font-size:13px}.mc-formation{margin-left:auto;color:#9af3ce;font-size:10px;font-weight:900}.mc-pitch{position:relative;margin:12px;border:1px solid #ffffff20;border-radius:10px;padding:12px 8px;background:linear-gradient(145deg,#103b35,#102b34);overflow:hidden}.mc-player-grid{position:relative;z-index:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 5px}.mc-player{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;margin:0;padding:5px 2px;background:#061b24a8;border:1px solid #ffffff20;border-radius:9px;text-align:center}.mc-player-photo{width:34px;height:34px;object-fit:cover;border-radius:50%;border:2px solid #c8ffe5;background:#143c34}.mc-player-photo-credit{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#82d9ff;font-size:6px;text-decoration:none;letter-spacing:.2px}.mc-player-number{font-size:8px;color:#a8f6d3;font-weight:900}.mc-player-name{max-width:100%;overflow-wrap:anywhere;color:#f2fff8;font-size:9px;font-weight:800;line-height:1.2}.mc-player-position{color:#b6d9ca;font-size:8px}.mc-squad-list{padding:0 12px 12px}.mc-squad-title{padding:8px 2px;color:#a5e9ce;font-size:9px;font-weight:900;letter-spacing:.8px}.mc-squad-row{display:grid;grid-template-columns:32px 1fr auto;gap:8px;align-items:center;padding:7px 5px;border-bottom:1px solid #ffffff12;color:#e6fff3;font-size:10px}.mc-squad-row img{width:28px;height:28px;border-radius:50%;object-fit:cover;background:#173c35}.mc-squad-row small{color:#a3d1bd}.mc-stat-card{padding:12px;border:1px solid #214568;border-radius:13px;background:#0b2039;margin:9px 0}.mc-stat-head{display:flex;justify-content:space-between;gap:12px;color:#e7f4ff;font-size:10px;font-weight:850}.mc-stat-values{display:flex;justify-content:space-between;margin-top:7px;color:#b8d3ed;font-size:10px;font-weight:900}.mc-stat-track{height:7px;display:flex;overflow:hidden;border-radius:10px;background:#263c56;margin-top:7px}.mc-stat-home{background:linear-gradient(90deg,#16b8e8,#4fddff)}.mc-stat-away{background:linear-gradient(90deg,#b38cff,#8054df)}
+.mc-form-card{border-color:#755c28;background:linear-gradient(145deg,#302712,#171f2c)}.mc-form-dots{display:flex;gap:5px;margin:11px 0 4px;flex-wrap:wrap}.mc-form-dot{width:25px;height:25px;border-radius:8px;display:grid;place-items:center;font-size:10px;font-weight:950;color:#071426}.mc-form-dot.W{background:#42d69a}.mc-form-dot.D{background:#f4c65b}.mc-form-dot.L{background:#ff777d}.mc-result{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);padding:13px 8px}.mc-result .score{padding:5px 9px;border-radius:8px;background:#173653;border:1px solid #315b7e}.mc-h2h-card{border-color:#4a3a78;background:linear-gradient(145deg,#211b3e,#101c34)}.mc-h2h-card .score{background:#493675;border-color:#8064b6}.mc-event-row{display:grid;grid-template-columns:48px 1fr;gap:10px;align-items:center;padding:11px 8px;border-bottom:1px solid #1e3b5c}.mc-event-time{color:#4fd6ff;font-weight:950;font-size:11px}.mc-event-copy{color:#e6f3ff;font-size:11px}.mc-event-type{display:block;color:#9bb3ce;font-size:9px;margin-bottom:3px}
+@media(max-width:390px){.mc-tabs{gap:3px;padding:8px 4px}.mc-tab{font-size:8px;padding:10px 1px}.mc-team-logo{width:38px;height:38px}.mc-player-photo{width:30px;height:30px}}
+</style>
+
+<section class="mc-shell" id="sfaiMatchCenter" data-event="{{event_id}}">
+ <header class="mc-hero"><div class="mc-league" id="mcLeague">{{league or 'FOOTBALL MATCH CENTER'}}</div><div class="mc-date" id="mcDate">{{match_date or 'Match information'}}</div>
+ <div class="mc-scoreline"><div class="mc-team left" id="mcHome"><span>{{home or 'Home Team'}}</span></div><div><div class="mc-score" id="mcScore">— : —</div><div class="mc-status" id="mcStatus">{{'MATCH DETAILS' if event_id else 'FIXTURE PREVIEW'}}</div></div><div class="mc-team right" id="mcAway"><span>{{away or 'Away Team'}}</span></div></div>
+ <div class="mc-muted" id="mcSourceNote">Provider data will appear when available.</div></header>
+ <nav class="mc-tabs" role="tablist" aria-label="Match information"><button type="button" class="mc-tab active" role="tab" aria-selected="true" data-tab="summary">SUMMARY</button><button type="button" class="mc-tab" role="tab" aria-selected="false" data-tab="stats">STATS</button><button type="button" class="mc-tab" role="tab" aria-selected="false" data-tab="lineups">LINEUPS</button><button type="button" class="mc-tab" role="tab" aria-selected="false" data-tab="h2h">H2H</button><button type="button" class="mc-tab" role="tab" aria-selected="false" data-tab="comparison">FORM</button></nav>
+ <div class="mc-panel" id="mcPanel"><div class="mc-card mc-muted">Loading match information…</div></div>
+</section><a class="mc-back" href="/fixtures">← BACK TO FIXTURES</a>
+<script>
+(()=>{const root=document.getElementById('sfaiMatchCenter');if(!root)return;const id=root.dataset.event;const params=new URLSearchParams(location.search);const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let data=null,tab='summary';
+const panel=document.getElementById('mcPanel');function empty(t){return '<div class="mc-card mc-muted">'+esc(t)+'</div>';}
+function logo(url,name){return url?'<img class="mc-team-logo" src="'+esc(url)+'" alt="" onerror="this.style.display=\'none\'">':'';}
+function resultRow(m,kind){return '<div class="mc-result '+(kind==='h2h'?'mc-h2h-card':'')+'"><span>'+esc(m.home)+'</span><span class="score">'+esc(m.score)+'</span><span>'+esc(m.away)+'<small class="date">'+esc(m.date||'')+'</small></span></div>';}
+function render(){if(!data){panel.innerHTML=empty('Match data is not available yet.');return;}let h='';
+if(tab==='summary'){h+='<div class="mc-section-title">MATCH OVERVIEW</div><div class="mc-card mc-muted">'+esc(data.note||'Verified match information from the provider.')+'</div>';if(data.events?.length){h+='<div class="mc-section-title">MATCH EVENTS</div><div class="mc-card">'+data.events.map(x=>'<div class="mc-event-row"><span class="mc-event-time">'+esc(x.time||'—')+'</span><span class="mc-event-copy"><small class="mc-event-type">'+esc(x.type||'MATCH EVENT')+'</small>'+esc(x.text||'')+'</span></div>').join('')+'</div>';}else h+=empty('No verified match events supplied for this fixture.');}
+if(tab==='stats'){h+='<div class="mc-section-title">LIVE MATCH STATISTICS</div>';if(data.statistics?.length){const groups={};data.statistics.forEach(x=>{const k=x.name||'Statistic';(groups[k]||(groups[k]=[])).push(x);});h+=Object.entries(groups).map(([name,items])=>{const home=items.find(x=>x.team===data.home)||items[0],away=items.find(x=>x.team===data.away)||items[1];const parse=v=>{const n=parseFloat(String(v??'').replace('%','').replace(',','.'));return Number.isFinite(n)?Math.max(0,n):null;};const a=parse(home?.value),b=parse(away?.value),valid=a!==null&&b!==null&&!String(home?.value||'').includes('/')&&!String(away?.value||'').includes('/'),total=(a??0)+(b??0),pct=valid&&total>0?(a/total*100):50;return '<div class="mc-stat-card"><div class="mc-stat-head"><span>'+esc(name)+'</span><span>'+esc(home?.team||'')+' · '+esc(away?.team||'')+'</span></div><div class="mc-stat-values"><span>'+esc(home?.value??'—')+'</span><span>'+esc(away?.value??'—')+'</span></div>'+(valid&&total>0?'<div class="mc-stat-track"><span class="mc-stat-home" style="width:'+pct+'%"></span><span class="mc-stat-away" style="width:'+(100-pct)+'%"></span></div>':'')+'</div>';}).join('');}else h+=empty('Statistics are published by the provider during or after the match. Not available yet.');}
+if(tab==='lineups'){h+='<div class="mc-section-title">SQUAD & PLAYER DETAILS</div>';if(data.lineups?.length){h+='<div class="mc-form-grid">'+data.lineups.map(team=>{const players=team.players||[];return '<article class="mc-card mc-team-lineup"><div class="mc-team-lineup-head">'+logo(team.logo,team.team)+'<b>'+esc(team.team)+'</b><span class="mc-formation">'+esc(team.formation||'SQUAD')+'</span></div><div class="mc-pitch"><div class="mc-player-grid">'+players.map(p=>'<div class="mc-player" data-player-name="'+esc(p.name)+'" data-player-team="'+esc(team.team)+'">'+(p.headshot?'<img class="mc-player-photo" src="'+esc(p.headshot)+'" alt="'+esc(p.name)+'" loading="lazy" onerror="this.style.display=\'none\'">':'<span class="mc-player-photo mc-player-photo-placeholder">⚽</span>')+'<span class="mc-player-number">'+esc(p.jersey||'')+'</span><span class="mc-player-name">'+esc(p.name)+'</span><span class="mc-player-position">'+esc(p.position||'Player')+'</span></div>').join('')+'</div></div></article>';}).join('')+'</div><div class="mc-muted">Player photos are displayed only when supplied by the provider or matched to a freely licensed Commons file. Photo credits link to the original file and license. Squad lists are not presented as a confirmed starting XI or tactical formation.</div>';}else h+=empty('The provider has not supplied player names or confirmed lineups for this match.');}
+if(tab==='h2h'){h+='<div class="mc-section-title">HEAD-TO-HEAD · PREVIOUS MEETINGS</div>';h+=data.h2h?.length?data.h2h.map(m=>resultRow(m,'h2h')).join(''):empty(data.note||'No verified head-to-head results were found in the SFAI historical archive.');if(data.archive_league_matches!==undefined)h+='<div class="mc-muted">SFAI archive: '+esc(data.archive_league_matches)+' verified league matches · '+esc(data.archive_league||'league not mapped')+'</div>';}
+if(tab==='comparison'){h+='<div class="mc-section-title">TEAM FORM · LAST 5–10 MATCHES</div>';if(data.comparison?.length){h+='<div class="mc-form-grid">'+data.comparison.map(team=>'<article class="mc-card mc-form-card"><b>'+esc(team.team)+'</b><div class="mc-muted">'+esc(team.played)+' verified matches · W '+esc(team.wins)+' · D '+esc(team.draws)+' · L '+esc(team.losses)+'</div><div class="mc-form-dots">'+(team.form||[]).map(x=>'<span class="mc-form-dot '+esc(x.result)+'" title="'+esc(x.opponent)+' · '+esc(x.score)+'">'+esc(x.result)+'</span>').join('')+'</div><div class="mc-muted">Goals '+esc(team.gf)+':'+esc(team.ga)+' · Avg scored '+esc(team.avg_gf)+'</div></article>').join('')+'</div>'; }else h+=empty('Recent result comparison is not available from the current provider.');h+='<div class="mc-section-title">LATEST COMPLETED RESULTS</div>'+(data.recent?.length?data.recent.map(m=>resultRow(m,'form')).join(''):empty('No recent completed results available.'));}
+panel.innerHTML=h;if(tab==='lineups')hydratePlayerImages();}
+async function hydratePlayerImages(){
+ const cards=[...panel.querySelectorAll('.mc-player[data-player-name]')].filter(el=>!el.querySelector('img.mc-player-photo'));
+ if(!cards.length)return;
+ const players=cards.map(el=>({name:el.dataset.playerName||'',team:el.dataset.playerTeam||''}));
+ try{const response=await fetch('/api/sfai/player-images',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({players})});if(!response.ok)return;const payload=await response.json();
+  cards.forEach((card,index)=>{const item=(payload.images||[])[index];if(!item||!item.image_url)return;const placeholder=card.querySelector('.mc-player-photo-placeholder');if(!placeholder)return;const img=document.createElement('img');img.className='mc-player-photo';img.loading='lazy';img.alt=players[index].name;img.src=item.image_url;img.title=(item.artist||'')+' · '+(item.license||'');img.onerror=()=>{img.remove();};placeholder.replaceWith(img);if(item.file_page){const credit=document.createElement('a');credit.className='mc-player-photo-credit';credit.href=item.file_page;credit.target='_blank';credit.rel='noopener';credit.textContent='PHOTO · '+(item.artist?item.artist+' · ':'')+(item.license||'LICENSE');card.appendChild(credit);}});
+ }catch(e){console.log('SFAI player image lookup unavailable',e);}
+}
+const loadedSections={core:false,h2h:false,comparison:false};const sectionBusy={h2h:false,comparison:false};
+function showLoading(message){panel.innerHTML='<div class="mc-loading"><span class="mc-spinner"></span><span>'+esc(message||'Loading verified match data…')+'</span></div>';}
+async function loadSection(section){if(!id||!['h2h','comparison'].includes(section)||loadedSections[section]||sectionBusy[section])return;sectionBusy[section]=true;if(tab===section)showLoading(section==='h2h'?'Loading head-to-head results…':'Loading recent team form…');try{const r=await fetch('/api/sfai/match-history/'+encodeURIComponent(id)+'?section='+section+'&home='+encodeURIComponent(params.get('home')||'')+'&away='+encodeURIComponent(params.get('away')||'')+'&league='+encodeURIComponent(params.get('league')||''),{headers:{'Accept':'application/json'}});const d=await r.json();if(!r.ok||d.ok===false)throw Error(d.note||d.error||'SFAI archive unavailable');data={...data,...d};loadedSections[section]=true;document.getElementById('mcSourceNote').textContent=d.note||document.getElementById('mcSourceNote').textContent;if(tab===section)render();}catch(e){if(tab===section)panel.innerHTML=empty('SFAI could not load this section: '+(e.message||'Unknown error')+'. Tap to retry.');}finally{sectionBusy[section]=false;}}
+document.querySelectorAll('.mc-tab').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;document.querySelectorAll('.mc-tab').forEach(x=>{const active=x===b;x.classList.toggle('active',active);x.setAttribute('aria-selected',active?'true':'false');});render();if(tab==='h2h'||tab==='comparison')loadSection(tab);}));
+async function load(){if(!id){data={statistics:[],lineups:[],h2h:[],comparison:[],recent:[],note:'Fixture preview. Detailed provider event ID is not available; team names and kickoff information are shown without fabricated data.'};loadedSections.core=true;document.getElementById('mcSourceNote').textContent='Fixture preview · event detail ID unavailable';render();return;}showLoading('Loading match score and core details…');try{const r=await fetch('/api/match-center/'+encodeURIComponent(id)+'?section=core&home='+encodeURIComponent(params.get('home')||'')+'&away='+encodeURIComponent(params.get('away')||'')+'&league='+encodeURIComponent(params.get('league')||''),{headers:{'Accept':'application/json'}});const d=await r.json();if(!r.ok)throw Error(d.error||'Provider unavailable');data=d;loadedSections.core=true;document.getElementById('mcHome').innerHTML=(d.home_logo?'<img class=\"mc-team-logo\" src=\"'+esc(d.home_logo)+'\" alt=\"\">':'')+'<span>'+esc(d.home||params.get('home')||'Home')+'</span>';document.getElementById('mcAway').innerHTML=(d.away_logo?'<img class=\"mc-team-logo\" src=\"'+esc(d.away_logo)+'\" alt=\"\">':'')+'<span>'+esc(d.away||params.get('away')||'Away')+'</span>';document.getElementById('mcLeague').textContent=d.league||params.get('league')||'FOOTBALL';document.getElementById('mcDate').textContent=d.date||params.get('date')||'';document.getElementById('mcScore').textContent=(d.home_score??'—')+' : '+(d.away_score??'—');document.getElementById('mcStatus').textContent=d.status||'MATCH DETAILS';document.getElementById('mcSourceNote').textContent=d.note||'Verified provider data';render();}catch(e){panel.innerHTML=empty('Match information is temporarily unavailable. Check your connection and reload this page.');}}
+load();
+})();
+</script>
 
 {% elif page == "fixtures" %}
-
+<style>.fixture-match.sfai-fixture-open{display:grid!important;grid-template-columns:1fr auto 1fr;gap:8px;text-decoration:none;color:inherit;cursor:pointer}.sfai-fixture-open:active{background:#17395c}.sfai-open-hint{display:block;color:#69d7ff;font-size:8px;font-weight:900;margin-top:5px;letter-spacing:.5px}</style>
 <div class="card">
 <h2>📅 Upcoming Matches</h2>
 
@@ -2273,7 +2590,7 @@ Form sample: {{prediction.home_played}} home-team matches, {{prediction.away_pla
 
 {% elif page == "live" %}
 <div class="screen-heading"><span class="live-pill"><span class="live-dot"></span> LIVE NOW</span><h1>Match Intelligence</h1><p>Live scores and match status from the available football data feed.</p></div>
-<div class="live-screen-card"><div class="live-screen-top"><b>🔴 LIVE MATCHES</b><span>Auto refresh · 30 sec</span></div><div id="liveStatus" class="small">Loading live matches…</div><div id="liveMatches" class="live-screen-list"></div><button type="button" class="outline-action" onclick="loadLiveScores()">↻ REFRESH SCORES</button></div>
+<div class="live-screen-card"><div class="live-screen-top"><b>🔴 LIVE MATCHES</b><span>Display refresh · 30 sec | Provider sync · 15 min</span></div><div id="liveStatus" class="small">Loading live matches…</div><div id="liveMatches" class="live-screen-list"></div><button type="button" class="outline-action" onclick="loadLiveScores()">↻ REFRESH SCORES</button></div>
 <div class="small live-disclaimer">Live statistics such as possession, shots, momentum and confirmed lineups are shown only when the provider supplies them. SFAI will not invent missing match data.</div>
 
 {% elif page == "history" %}
@@ -2664,7 +2981,7 @@ function renderFixtures(){
         const homeLogo=m.home_logo||'';const awayLogo=m.away_logo||'';
         const homeImg=homeLogo?'<img src="'+safeFixtureText(homeLogo)+'" alt="">':'<span>⚽</span>';
         const awayImg=awayLogo?'<img src="'+safeFixtureText(awayLogo)+'" alt="">':'<span>⚽</span>';
-        html+='<div class="fixture-match"><div class="fixture-team">'+homeImg+'<span>'+safeFixtureText(m.home)+'</span></div><div class="fixture-time">'+safeFixtureText(fixtureClock(m.date))+'<small class="fixture-status">'+safeFixtureText(m.status||'Scheduled')+'</small></div><div class="fixture-team away"><span>'+safeFixtureText(m.away)+'</span>'+awayImg+'</div></div>';
+        html+='<a class="fixture-match sfai-fixture-open" href="/match-center/'+encodeURIComponent(m.id||'preview')+'?home='+encodeURIComponent(m.home||'')+'&away='+encodeURIComponent(m.away||'')+'&league='+encodeURIComponent(m.league||'')+'&date='+encodeURIComponent(m.date||'')+'"><div class="fixture-team">'+homeImg+'<span>'+safeFixtureText(m.home)+'</span></div><div class="fixture-time">'+safeFixtureText(fixtureClock(m.date))+'<small class="fixture-status">'+safeFixtureText(m.status||'Scheduled')+'</small><small class="sfai-open-hint">MATCH CENTER ↗</small></div><div class="fixture-team away"><span>'+safeFixtureText(m.away)+'</span>'+awayImg+'</div></a>';
     });
     target.innerHTML=html;
 }
@@ -2849,13 +3166,13 @@ async function loadLiveScores(){
         const matches=data.matches||[];
         box.innerHTML="";
         if(!matches.length){status.textContent="No live matches at this moment.";box.innerHTML='<div class="feature-loading">No matches are currently live. Visit Fixtures to see upcoming games.</div>';return;}
-        status.textContent=matches.length+" match(es) in the live feed.";
+        status.textContent=matches.length+" match(es) in the live feed · "+(data.provider||"verified provider")+(data.cached?" · cached":"");
         matches.forEach(match=>{
             const card=document.createElement("article");
             card.className="live-match-card";
-            card.innerHTML=`<div class="live-match-meta"><span>${esc(match.league||"FOOTBALL")}</span><span>${esc(match.status||"LIVE")}</span></div><div class="live-match-teams">${team(match.home,match.home_logo)}<div class="live-score">${esc(match.home_score??"–")} : ${esc(match.away_score??"–")}<small>● ${esc(match.state==="in"?"LIVE":match.status||"MATCH")}</small></div>${team(match.away,match.away_logo)}</div><button type="button" class="live-detail-button" data-event="${esc(match.id||"")}">MATCH DETAILS ＋</button><div class="live-detail-content" hidden></div>`;
-            const detailButton=card.querySelector('.live-detail-button');
-            detailButton.addEventListener('click',async()=>{
+            card.innerHTML=`<div class="live-match-meta"><span>${esc(match.league||"FOOTBALL")}</span><span>${esc(match.status||"LIVE")}</span></div><div class="live-match-teams">${team(match.home,match.home_logo)}<div class="live-score">${esc(match.home_score??"–")} : ${esc(match.away_score??"–")}<small>● ${esc(match.state==="in"?"LIVE":match.status||"MATCH")}</small></div>${team(match.away,match.away_logo)}</div>${match.provider==="API-Football"?'':`<button type="button" class="live-detail-button" data-event="${esc(match.id||"")}">MATCH DETAILS ＋</button>`}<a class="live-detail-button" style="display:block;text-align:center;text-decoration:none" href="/match-center/${encodeURIComponent(match.id||'preview')}?home=${encodeURIComponent(match.home||'')}&away=${encodeURIComponent(match.away||'')}&league=${encodeURIComponent(match.league||'')}&date=${encodeURIComponent(match.date||'')}">OPEN MATCH CENTER ↗</a><div class="live-detail-content" hidden></div>`;
+            const detailButton=card.querySelector('button.live-detail-button');
+            if(detailButton) detailButton.addEventListener('click',async()=>{
                 const panel=card.querySelector('.live-detail-content');
                 if(!match.id){panel.hidden=false;panel.textContent='Detailed match data is not available for this fixture.';return;}
                 if(!panel.hidden){panel.hidden=true;detailButton.textContent='MATCH DETAILS ＋';return;}
@@ -3805,6 +4122,7 @@ def form_stats(team_id, limit=10, venue=None, team_name=None, competition=None):
 def normalize_team_name(name):
 
     name = (name or "").lower().strip()
+    name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
     name = name.replace("&", "and")
     name = re.sub(r"\b(fc|afc|cf|sc|ac|club)\b", "", name)
     name = re.sub(r"[^a-z0-9]+", "", name)
@@ -4670,29 +4988,42 @@ def openfootball_team_history(team_name, league="en.1", season="2026-27"):
     else:
         primary = _normalized_history_from_matches(get_openfootball_matches(league, season), team_name, "OpenFootball")
 
+    # The primary league feed is sufficient when it contains team results.
+    # Do not call extra providers on every successful lookup: that created
+    # avoidable network latency for every team analysed by the Global Board.
+    if primary:
+        return primary
+
     extras = []
     # Bypass ESPN adapter and try the public OpenFootball JSON directly if ESPN has no history.
-    if not primary and league in ESPN_ADAPTED_LEAGUES:
+    if league in ESPN_ADAPTED_LEAGUES:
         raw_url = OPENFOOTBALL_BASE + "/" + str(season) + "/" + str(league) + ".json"
         try:
-            response = session.get(raw_url, timeout=(7, 15))
+            response = session.get(raw_url, timeout=(5, 10))
             response.raise_for_status()
             payload = response.json()
             raw_matches = payload.get("matches", []) if isinstance(payload, dict) else []
-            extras.append(_normalized_history_from_matches(raw_matches, team_name, "OpenFootball"))
+            direct = _normalized_history_from_matches(raw_matches, team_name, "OpenFootball")
+            if direct:
+                return direct
         except (requests.RequestException, ValueError, TypeError) as exc:
             print("OpenFootball secondary source unavailable:", league, str(exc)[:160])
 
     if competition:
-        extras.append(_normalized_history_from_matches(
-            get_openligadb_matches(competition, season), team_name, "OpenLigaDB"
-        ))
+        try:
+            extras.append(_normalized_history_from_matches(
+                get_openligadb_matches(competition, season), team_name, "OpenLigaDB"
+            ))
+        except Exception as exc:
+            print("OpenLigaDB team fallback unavailable:", str(exc)[:120])
 
-    # FotMob is an additional keyless source. Its public web endpoints are
-    # unofficial, so failures are isolated and never stop the prediction flow.
-    extras.append(_normalized_history_from_matches(
-        get_fotmob_team_history(team_name), team_name, "FotMob"
-    ))
+    # FotMob is a last-resort keyless source, not a routine extra request.
+    try:
+        extras.append(_normalized_history_from_matches(
+            get_fotmob_team_history(team_name), team_name, "FotMob"
+        ))
+    except Exception as exc:
+        print("FotMob team fallback unavailable:", str(exc)[:120])
 
     return _merge_match_history(primary, *extras)
 
@@ -4765,6 +5096,7 @@ def openfootball_team_stats(
     }
 
 
+@lru_cache(maxsize=512)
 def get_unified_team_stats(team_name, competition):
     """Return one season's verified team sample, preferring the current season.
 
@@ -6274,91 +6606,101 @@ def h2h():
 # LEAGUE TABLE
 # ============================================================
 
+
+
+def _validate_standings_rows(source_rows):
+    """Normalize standings arithmetic and discard incomplete provider rows."""
+    cleaned = []
+    for row in source_rows or []:
+        if not isinstance(row, (list, tuple)) or len(row) < 10:
+            continue
+        try:
+            pos = int(row[0])
+            name = str(row[1] or "").strip()
+            played, wins, draws, losses = (int(row[i] or 0) for i in (2, 3, 4, 5))
+            gf, ga = int(row[6] or 0), int(row[7] or 0)
+        except (TypeError, ValueError):
+            continue
+        if not name or played <= 0 or min(wins, draws, losses, gf, ga) < 0:
+            continue
+        # A row with inconsistent played-match arithmetic is not trustworthy.
+        if played != wins + draws + losses:
+            continue
+        gd = gf - ga
+        points = wins * 3 + draws
+        logo = str(row[10] or "") if len(row) > 10 else ""
+        cleaned.append([pos, name, played, wins, draws, losses, gf, ga, gd, points, logo])
+    # Provider's official position is authoritative; stable sorting retains
+    # source order for any equal or missing positions.
+    cleaned.sort(key=lambda r: r[0])
+    return cleaned
+
 @app.route("/table", methods=["GET", "POST"])
 def table():
-
+    """Show provider-confirmed league standings; never invent a partial table."""
     rows = []
     err = None
-
     comp = request.form.get("competition", "PL").upper()
 
+    # Knockout cups do not have a conventional league table.
+    knockout_cups = {"FAC", "EFL_CUP", "CDR", "COPPA", "CDF"}
     if request.method == "POST":
-
-        data = None
-        if comp in FOOTBALL_DATA_COMPETITIONS:
-            data, err = api_get(
-                "/competitions/" + comp + "/standings"
-            )
+        if comp not in COMPETITIONS:
+            err = "Please select a valid competition."
+        elif comp in knockout_cups:
+            err = "This is a knockout cup, so it does not have a regular league table. Use Finished Matches to follow results."
         else:
+            # Prefer the provider's official overall standings. This avoids
+            # building a misleading table from an incomplete set of fixtures.
             espn_league = ESPN_STANDINGS_LEAGUES.get(comp)
             if espn_league:
                 rows = get_espn_standings_rows(espn_league)
                 if rows:
-                    record_search("League Table", COMPETITIONS.get(comp, comp))
-                else:
-                    err = "Official standings are temporarily unavailable; trying completed match results."
-            else:
-                err = "Using public results feed for this competition."
+                    rows = _validate_standings_rows(rows)
+                    if rows:
+                        record_search("League Table", COMPETITIONS.get(comp, comp))
 
-        if data:
+            # Football-Data.org is a second official standings source.
+            if not rows and comp in FOOTBALL_DATA_COMPETITIONS:
+                data, api_error = api_get("/competitions/" + comp + "/standings")
+                if data:
+                    standings = data.get("standings", []) or []
+                    total = next((item for item in standings if item.get("type") == "TOTAL"), None)
+                    if total:
+                        for item in total.get("table", []) or []:
+                            team = item.get("team") or {}
+                            played = int(item.get("playedGames") or 0)
+                            wins = int(item.get("won") or 0)
+                            draws = int(item.get("draw") or 0)
+                            losses = int(item.get("lost") or 0)
+                            gf = int(item.get("goalsFor") or 0)
+                            ga = int(item.get("goalsAgainst") or 0)
+                            # Keep official rank, but calculate the displayed
+                            # arithmetic from the source's W/D/L and goal totals.
+                            rows.append([
+                                item.get("position"), team.get("name"), played,
+                                wins, draws, losses, gf, ga, gf - ga,
+                                wins * 3 + draws, team.get("crest") or ""
+                            ])
+                        rows = _validate_standings_rows(rows)
+                        if rows:
+                            record_search("League Table", COMPETITIONS.get(comp, comp))
+                    if not rows:
+                        err = api_error or "The official standings provider returned no complete table."
+                elif not err:
+                    err = api_error or "Official standings are temporarily unavailable."
 
-            record_search(
-                "League Table",
-                COMPETITIONS.get(comp, comp)
-            )
-
-            standings = data.get("standings", [])
-
-            total = next(
-                (
-                    item for item in standings
-                    if item.get("type") == "TOTAL"
-                ),
-                None
-            )
-
-            if total:
-
-                for item in total.get("table", []):
-
-                    rows.append([
-
-                        item.get("position"),
-                        item.get("team", {}).get("name"),
-                        item.get("playedGames"),
-                        item.get("won"),
-                        item.get("draw"),
-                        item.get("lost"),
-                        item.get("goalsFor"),
-                        item.get("goalsAgainst"),
-                        item.get("goalDifference"),
-                        item.get("points"),
-                        (item.get("team") or {}).get("crest") or ""
-
-                    ])
-
-            else:
-                err = "No league table available."
-
-        if not rows and comp in OPENFOOTBALL_COMPETITIONS:
-            rows = openfootball_standings_rows(comp, "2026-27")
-            if rows:
-                err = None
-            else:
-                err = "No completed results are available yet for this competition."
+            if not rows and not err:
+                err = "Official league standings are temporarily unavailable. To avoid showing incorrect points or rankings, no partial table is displayed."
 
     return render(
         "table",
         selected=comp,
         title="🏆 League Table",
-        headers=[
-            "Pos", "Team", "P", "W", "D",
-            "L", "GF", "GA", "GD", "Pts"
-        ],
+        headers=["Pos", "Team", "P", "W", "D", "L", "GF", "GA", "GD", "Pts"],
         rows=rows,
         error=err
     )
-
 
 # ============================================================
 # FINISHED MATCHES
@@ -7419,9 +7761,718 @@ def api_arena_leaderboard():
     return response
 
 
+# UPDATE 61: premium Match Center visuals, player imagery, stat comparisons and form streaks
+# UPDATE 60: Match Center data cache, per-team form accuracy and independent tab loading
+# UPDATE 58: Match Center UX and performance
+# - Core score/summary/stats/lineups load first; H2H and comparison schedules are lazy-loaded.
+# - Clear loading feedback, accessible selected tabs, sticky horizontal tab bar and responsive cards.
+
 # ============================================================
 # ESPN LIVE SCORES
 # ============================================================
+
+@app.route("/match-center/<event_id>")
+def sfai_match_center(event_id):
+    if event_id == "preview":
+        event_id = ""
+    elif not re.fullmatch(r"[0-9]{1,20}", str(event_id or "")):
+        abort(404)
+    return render("match_center", event_id=event_id, home=request.args.get("home", ""),
+                  away=request.args.get("away", ""), league=request.args.get("league", ""),
+                  match_date=request.args.get("date", ""))
+
+
+# UPDATE 60: bounded Match Center response cache.
+# Core data refreshes quickly; schedules/H2H/form are cached longer to avoid
+# repeated provider calls when users switch tabs. Cache never creates data.
+SFAI_MATCH_CENTER_CACHE = {}
+SFAI_MATCH_CENTER_CACHE_LOCK = threading.Lock()
+SFAI_MATCH_CENTER_CACHE_TTL = {"core": 25, "h2h": 300, "comparison": 180}
+SFAI_MATCH_CENTER_CACHE_STALE = 900
+
+def _sfai_mc_cache_get(key, max_age):
+    now = time.time()
+    with SFAI_MATCH_CENTER_CACHE_LOCK:
+        item = SFAI_MATCH_CENTER_CACHE.get(key)
+        if not item:
+            return None, False
+        age = now - float(item.get("saved_at") or 0)
+        if age <= max_age:
+            return item.get("payload"), False
+        if age <= SFAI_MATCH_CENTER_CACHE_STALE:
+            return item.get("payload"), True
+    return None, False
+
+def _sfai_mc_cache_put(key, payload):
+    now = time.time()
+    with SFAI_MATCH_CENTER_CACHE_LOCK:
+        SFAI_MATCH_CENTER_CACHE[key] = {"payload": payload, "saved_at": now}
+        # Bound memory use; retain newest 120 event/section entries.
+        if len(SFAI_MATCH_CENTER_CACHE) > 120:
+            oldest = sorted(SFAI_MATCH_CENTER_CACHE.items(), key=lambda pair: pair[1].get("saved_at", 0))
+            for old_key, _ in oldest[:len(SFAI_MATCH_CENTER_CACHE) - 120]:
+                SFAI_MATCH_CENTER_CACHE.pop(old_key, None)
+
+# UPDATE 69 — DIRECT SFAI H2H ENGINE + LICENSED PLAYER PHOTO ARCHIVE
+# UPDATE 67 — PORTUGAL OPENFOOTBALL SOURCE-ID FIX
+# UPDATE 66 — H2H EMPTY-RESPONSE FALLBACK + SFAI OWN DATA ARCHIVE
+# UPDATE 65 — SFAI OWN DATA ARCHIVE
+# Store verified completed results locally. Public OpenFootball JSON is used only
+# as an import source; all subsequent H2H/form calculations read SFAI's SQLite DB.
+def _sfai_archive_init():
+    conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=10)
+    try:
+        conn.execute("""CREATE TABLE IF NOT EXISTS match_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            competition TEXT NOT NULL, season TEXT NOT NULL, match_date TEXT NOT NULL,
+            home TEXT NOT NULL, away TEXT NOT NULL, home_goals INTEGER NOT NULL,
+            away_goals INTEGER NOT NULL, source TEXT NOT NULL,
+            UNIQUE(competition, season, match_date, home, away)
+        )""")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_sfai_h2h ON match_results(home, away, match_date)")
+        conn.execute("""CREATE TABLE IF NOT EXISTS archive_import_status (
+            competition TEXT NOT NULL, season TEXT NOT NULL,
+            attempted_at REAL NOT NULL, status TEXT NOT NULL,
+            imported_rows INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (competition, season)
+        )""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS player_images (
+            player_key TEXT PRIMARY KEY, player_name TEXT NOT NULL,
+            team_name TEXT NOT NULL, image_url TEXT NOT NULL DEFAULT '',
+            file_page TEXT NOT NULL DEFAULT '', artist TEXT NOT NULL DEFAULT '',
+            license TEXT NOT NULL DEFAULT '', license_url TEXT NOT NULL DEFAULT '',
+            checked_at REAL NOT NULL
+        )""")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _sfai_archive_import_openfootball(league, season, force=False):
+    """Import explicitly completed results; memoize successful and failed attempts."""
+    _sfai_archive_init()
+    now = time.time()
+    conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=10)
+    try:
+        status = conn.execute(
+            "SELECT attempted_at, status FROM archive_import_status WHERE competition=? AND season=?",
+            (str(league), str(season))
+        ).fetchone()
+    finally:
+        conn.close()
+    # A successful season is immutable enough for a daily refresh; failed URLs retry hourly.
+    if status and not force:
+        age = now - float(status[0] or 0)
+        if status[1] == "ok" and age < 86400:
+            return 0
+        if status[1] != "ok" and age < 3600:
+            return 0
+    url = OPENFOOTBALL_BASE + "/" + str(season) + "/" + str(league) + ".json"
+    state, rows_added = "error", 0
+    try:
+        response = session.get(url, timeout=(4, 9))
+        response.raise_for_status()
+        payload = response.json()
+        matches = payload.get("matches", []) if isinstance(payload, dict) else []
+        rows = []
+        for match in matches if isinstance(matches, list) else []:
+            if not isinstance(match, dict):
+                continue
+            home = str(match.get("team1") or "").strip()
+            away = str(match.get("team2") or "").strip()
+            score = match.get("score") or {}
+            ft = score.get("ft") if isinstance(score, dict) else None
+            if not home or not away or not isinstance(ft, (list, tuple)) or len(ft) != 2:
+                continue
+            try:
+                hg, ag = int(ft[0]), int(ft[1])
+            except (TypeError, ValueError):
+                continue
+            date_value = str(match.get("date") or match.get("datetime") or "")[:10]
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_value):
+                continue
+            rows.append((str(league), str(season), date_value, home, away, hg, ag, "OpenFootball"))
+        conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=10)
+        try:
+            before = conn.total_changes
+            if rows:
+                conn.executemany("""INSERT OR IGNORE INTO match_results
+                    (competition, season, match_date, home, away, home_goals, away_goals, source)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", rows)
+            conn.commit()
+            rows_added = conn.total_changes - before
+        finally:
+            conn.close()
+        state = "ok"
+    except (requests.RequestException, ValueError, TypeError, KeyError) as exc:
+        print("SFAI archive import unavailable:", league, season, str(exc)[:140])
+    conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=10)
+    try:
+        conn.execute("""INSERT INTO archive_import_status
+            (competition, season, attempted_at, status, imported_rows)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(competition, season) DO UPDATE SET
+            attempted_at=excluded.attempted_at, status=excluded.status,
+            imported_rows=excluded.imported_rows""",
+            (str(league), str(season), now, state, rows_added))
+        conn.commit()
+    finally:
+        conn.close()
+    return rows_added
+
+
+def _sfai_resolve_openfootball_league(value):
+    """Resolve league codes and common display-name variants safely."""
+    raw = str(value or "").strip()
+    if raw in OPENFOOTBALL_COMPETITIONS:
+        return OPENFOOTBALL_COMPETITIONS[raw]
+    if raw in OPENFOOTBALL_COMPETITIONS.values():
+        return raw
+    normalized = normalize_team_name(raw)
+    if not normalized:
+        return ""
+    # Exact and contained-name matching handles provider labels such as
+    # "Portuguese Primeira Liga" versus the internal "Primeira Liga".
+    for code, label in COMPETITIONS.items():
+        label_norm = normalize_team_name(label)
+        if code in OPENFOOTBALL_COMPETITIONS and label_norm and (
+            normalized == label_norm or normalized in label_norm or label_norm in normalized
+        ):
+            return OPENFOOTBALL_COMPETITIONS[code]
+    aliases = {
+        "portugueseprimeiraliga": "PPL",
+        "primeiraliga": "PPL",
+        "portugalprimiraliga": "PPL",
+        "portugueseleague": "PPL",
+        "englishpremierleague": "PL",
+        "premierleague": "PL",
+        "spanishlaliga": "PD",
+        "laliga": "PD",
+        "germanbundesliga": "BL1",
+        "bundesliga": "BL1",
+        "italianseriea": "SA",
+        "seriea": "SA",
+        "frenchligue1": "FL1",
+        "ligue1": "FL1",
+    }
+    code = aliases.get(normalized)
+    return OPENFOOTBALL_COMPETITIONS.get(code, "")
+
+
+def _sfai_local_h2h(home, away, league):
+    """SFAI-owned H2H and form; never relies on ESPN schedule endpoints."""
+    if not home or not away:
+        return {"h2h": [], "recent": [], "comparison": [], "archive_count": 0,
+                "league_code": "", "league_archive_count": 0, "imported_count": 0}
+    league_code = _sfai_resolve_openfootball_league(league)
+    imported_count = 0
+    if league_code:
+        # Historical coverage is deliberately broader than the current three-season window.
+        seasons = [f"{year}-{str(year + 1)[-2:]}" for year in range(2016, 2027)]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures = [pool.submit(_sfai_archive_import_openfootball, league_code, season)
+                       for season in seasons]
+            for future in as_completed(futures):
+                try:
+                    imported_count += int(future.result() or 0)
+                except Exception as exc:
+                    print("SFAI archive season worker error:", str(exc)[:120])
+    _sfai_archive_init()
+    conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=15)
+    conn.row_factory = sqlite3.Row
+    try:
+        if league_code:
+            rows = conn.execute("""SELECT match_date, home, away, home_goals, away_goals, source
+                FROM match_results WHERE competition=? ORDER BY match_date DESC LIMIT 10000""",
+                (str(league_code),)).fetchall()
+            league_rows = len(rows)
+        else:
+            rows = conn.execute("""SELECT match_date, home, away, home_goals, away_goals, source
+                FROM match_results ORDER BY match_date DESC LIMIT 10000""").fetchall()
+            league_rows = 0
+    finally:
+        conn.close()
+    hn, an = normalize_team_name(home), normalize_team_name(away)
+    def public(row):
+        return {"date": row["match_date"], "home": row["home"], "away": row["away"],
+                "score": f'{row["home_goals"]} - {row["away_goals"]}', "source": row["source"]}
+    all_rows = [public(r) for r in rows]
+    def team_match(value, target):
+        return bool(target) and normalize_team_name(value) == target
+    h2h = [m for m in all_rows if
+           (team_match(m["home"], hn) and team_match(m["away"], an)) or
+           (team_match(m["home"], an) and team_match(m["away"], hn))][:10]
+    comparison = []
+    recent_all = []
+    for team, target in ((home, hn), (away, an)):
+        played = wins = draws = losses = gf = ga = 0
+        form = []
+        for m in all_rows:
+            mh, ma = normalize_team_name(m["home"]), normalize_team_name(m["away"])
+            if target not in (mh, ma):
+                continue
+            try:
+                hg, ag = [int(x.strip()) for x in m["score"].split("-")]
+            except (ValueError, AttributeError):
+                continue
+            scored, conceded = (hg, ag) if mh == target else (ag, hg)
+            played += 1; gf += scored; ga += conceded
+            result = "W" if scored > conceded else ("D" if scored == conceded else "L")
+            if result == "W": wins += 1
+            elif result == "D": draws += 1
+            else: losses += 1
+            opponent = m["away"] if mh == target else m["home"]
+            form.append({"result": result, "opponent": opponent, "score": m["score"], "date": m["date"]})
+            if len(form) >= 10:
+                break
+        recent_all.extend([m for m in all_rows if target in (
+            normalize_team_name(m["home"]), normalize_team_name(m["away"]))][:10])
+        comparison.append({"team": team, "played": played, "wins": wins, "draws": draws,
+                           "losses": losses, "gf": gf, "ga": ga,
+                           "avg_gf": round(gf / played, 2) if played else "—", "form": form})
+    # Merge each team's recent games without duplicates, most recent first.
+    seen, recent = set(), []
+    for item in sorted(recent_all, key=lambda x: x.get("date", ""), reverse=True):
+        key = (item["date"], item["home"], item["away"], item["score"])
+        if key not in seen:
+            seen.add(key); recent.append(item)
+    season_ok = season_failed = 0
+    if league_code:
+        conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=10)
+        try:
+            status_rows = conn.execute(
+                "SELECT status, COUNT(*) FROM archive_import_status WHERE competition=? GROUP BY status",
+                (str(league_code),)).fetchall()
+            for status_name, count in status_rows:
+                if status_name == "ok": season_ok = int(count)
+                else: season_failed += int(count)
+        finally:
+            conn.close()
+    return {"h2h": h2h, "recent": recent[:20], "comparison": comparison,
+            "archive_count": len(rows), "league_code": league_code,
+            "league_archive_count": league_rows, "imported_count": imported_count,
+            "season_files_ok": season_ok, "season_files_failed": season_failed}
+
+
+@app.route("/api/sfai/match-history/<event_id>", methods=["GET"])
+def api_sfai_match_history(event_id):
+    """Dedicated local-first endpoint: no ESPN request is made for H2H or form."""
+    if not re.fullmatch(r"[0-9]{1,20}", str(event_id or "")):
+        return jsonify({"ok": False, "error": "Invalid match ID."}), 400
+    home = (request.args.get("home") or "").strip()
+    away = (request.args.get("away") or "").strip()
+    league = (request.args.get("league") or "").strip()
+    if not home or not away:
+        return jsonify({"ok": False, "error": "Home and away team names are required."}), 400
+    try:
+        local = _sfai_local_h2h(home, away, league)
+        found = len(local.get("h2h") or [])
+        note = ("SFAI historical archive · OpenFootball verified full-time results · "
+                + str(local.get("season_files_ok", 0)) + " season files imported · "
+                + str(local.get("league_archive_count", 0)) + " league matches indexed · "
+                + (str(found) + " previous meetings found." if found else
+                   ("Historical source files could not all be reached; no H2H claim is made." if
+                    local.get("season_files_ok", 0) == 0 else
+                    "No previous meeting found in the imported seasons.")))
+        return jsonify({"ok": True, "event_id": event_id, "home": home, "away": away,
+                        "league": league, "h2h": local.get("h2h", []),
+                        "recent": local.get("recent", []),
+                        "comparison": local.get("comparison", []),
+                        "archive_checked": True, "archive_matches": local.get("archive_count", 0),
+                        "archive_league": local.get("league_code", ""),
+                        "archive_league_matches": local.get("league_archive_count", 0),
+                        "archive_imported_now": local.get("imported_count", 0),
+                        "archive_seasons_ok": local.get("season_files_ok", 0),
+                        "archive_seasons_failed": local.get("season_files_failed", 0),
+                        "data_source": "SFAI LOCAL ARCHIVE", "note": note})
+    except Exception as exc:
+        # Keep the frontend diagnostic visible instead of replacing it with a generic retry message.
+        print("SFAI LOCAL MATCH HISTORY ERROR:", repr(exc))
+        return jsonify({"ok": False, "event_id": event_id, "home": home, "away": away,
+                        "h2h": [], "recent": [], "comparison": [],
+                        "archive_checked": False,
+                        "note": "SFAI archive error: " + str(exc)[:220],
+                        "data_source": "SFAI ARCHIVE ERROR"})
+
+
+@app.route("/api/match-center/<event_id>")
+def api_match_center(event_id):
+    """Return only provider-confirmed match details, recent form and H2H records."""
+    if not re.fullmatch(r"[0-9]{1,20}", str(event_id or "")):
+        return jsonify({"error": "Invalid match ID."}), 400
+    base = "https://site.api.espn.com/apis/site/v2/sports/soccer/all"
+    section = (request.args.get("section") or "core").lower()
+    if section not in ("core", "h2h", "comparison"):
+        section = "core"
+    cache_key = (str(event_id), section)
+    cached_payload, cached_stale = _sfai_mc_cache_get(cache_key, SFAI_MATCH_CENTER_CACHE_TTL[section])
+    if cached_payload is not None and not cached_stale:
+        response = jsonify(cached_payload)
+        response.headers["X-SFAI-Cache"] = "HIT"
+        return response
+    try:
+        response = requests.get(base + "/summary", params={"event": event_id}, timeout=(4, 10))
+        response.raise_for_status()
+        payload = response.json()
+        header = payload.get("header") or {}
+        competitions = header.get("competitions") or payload.get("competitions") or []
+        competition = competitions[0] if competitions else {}
+        competitors = competition.get("competitors") or []
+        home = next((x for x in competitors if x.get("homeAway") == "home"), {})
+        away = next((x for x in competitors if x.get("homeAway") == "away"), {})
+        home_team, away_team = home.get("team") or {}, away.get("team") or {}
+        status_obj = ((competition.get("status") or {}).get("type") or {})
+        score = lambda item: (item.get("score") if item.get("score") is not None else "—")
+        stats = []
+        for team in (payload.get("boxscore") or {}).get("teams") or []:
+            team_name = ((team.get("team") or {}).get("displayName") or "Team")
+            for item in team.get("statistics") or []:
+                stats.append({"team": team_name, "name": item.get("label") or item.get("name") or "Statistic",
+                              "value": item.get("displayValue") or item.get("value") or "—"})
+        # ESPN summaries expose match incidents under different keys across leagues.
+        # Read only explicit provider records; never synthesize goals/cards/substitutions.
+        events = []
+        play_root = payload.get("plays") or {}
+        play_items = play_root.get("items", []) if isinstance(play_root, dict) else play_root
+        if not isinstance(play_items, list):
+            play_items = []
+        if not play_items:
+            play_items = payload.get("keyEvents") or payload.get("scoringPlays") or []
+        for play in play_items:
+            if not isinstance(play, dict):
+                continue
+            play_type = play.get("type") or {}
+            type_name = (play_type.get("text") if isinstance(play_type, dict) else str(play_type or "")) or play.get("typeText") or "Match event"
+            clock = play.get("clock") or {}
+            minute = clock.get("displayValue") if isinstance(clock, dict) else str(clock or "")
+            text_value = play.get("text") or play.get("shortText") or play.get("description") or ""
+            team_obj = play.get("team") or {}
+            team_label = team_obj.get("displayName") or team_obj.get("name") or ""
+            detail = " · ".join(x for x in (team_label, str(text_value).strip()) if x)
+            if minute or detail:
+                events.append({"time": minute, "type": type_name, "text": detail or type_name})
+        events = events[:40]
+        lineups = []
+        for roster in payload.get("rosters") or []:
+            roster_team = roster.get("team") or {}
+            team_name = roster_team.get("displayName") or "Team"
+            players = []
+            for athlete in roster.get("roster") or roster.get("athletes") or []:
+                person = athlete.get("athlete") or athlete
+                name = person.get("displayName") or person.get("fullName")
+                if name:
+                    position_obj = athlete.get("position") or person.get("position") or {}
+                    headshot = person.get("headshot") or athlete.get("headshot") or {}
+                    if isinstance(headshot, dict): headshot = headshot.get("href") or headshot.get("url") or ""
+                    players.append({"name": name,
+                                    "position": (position_obj.get("abbreviation") or position_obj.get("displayName") or "") if isinstance(position_obj, dict) else str(position_obj or ""),
+                                    "headshot": headshot if isinstance(headshot, str) else "",
+                                    "jersey": athlete.get("jersey") or person.get("jersey") or ""})
+            if players:
+                lineups.append({"team": team_name, "logo": roster_team.get("logo") or ((roster_team.get("logos") or [{}])[0].get("href", "") if isinstance(roster_team.get("logos"), list) else ""),
+                                "formation": roster.get("formation") or roster.get("displayFormation") or "SQUAD",
+                                "players": players[:22]})
+        result = {"event_id": event_id, "home": home_team.get("displayName") or "Home Team",
+                  "away": away_team.get("displayName") or "Away Team", "home_score": score(home), "away_score": score(away),
+                  "league": ((header.get("league") or {}).get("name") or "Football"),
+                  "date": header.get("competitions", [{}])[0].get("date", "") if header.get("competitions") else "",
+                  "status": status_obj.get("shortDetail") or status_obj.get("detail") or "Scheduled",
+                  "home_logo": home_team.get("logo") or "", "away_logo": away_team.get("logo") or "",
+                  "statistics": stats, "events": events, "lineups": lineups, "h2h": [], "recent": [], "comparison": [],
+                  "note": "Match facts, events, statistics and player names are shown only when supplied by ESPN. Missing information is not estimated."}
+        # Core match information is returned immediately. Team schedules are
+        # fetched only when the user opens H2H or Comparison, keeping first load fast.
+        if section == "core":
+            _sfai_mc_cache_put(cache_key, result)
+            response = jsonify(result)
+            response.headers["X-SFAI-Cache"] = "MISS"
+            return response
+        team_ids = [str((home_team or {}).get("id") or ""), str((away_team or {}).get("id") or "")]
+        schedules = {}
+        def get_schedule(team_id):
+            if not team_id.isdigit(): return []
+            try:
+                r = requests.get(base + "/teams/" + team_id + "/schedule", timeout=(2, 5))
+                if r.status_code != 200: return []
+                events = r.json().get("events") or []
+                parsed = []
+                for ev in events:
+                    comps = ev.get("competitions") or []
+                    if not comps: continue
+                    sides = comps[0].get("competitors") or []
+                    h = next((x for x in sides if x.get("homeAway") == "home"), {})
+                    a = next((x for x in sides if x.get("homeAway") == "away"), {})
+                    ht, at = h.get("team") or {}, a.get("team") or {}
+                    hs, ass = h.get("score"), a.get("score")
+                    st = ((comps[0].get("status") or {}).get("type") or {}).get("state", "")
+                    # ESPN sometimes supplies score as a {$ref: ...} object,
+                    # not as a numeric score. Never display or count that URL
+                    # as a result; accept only explicit numeric goal values.
+                    def verified_goal(value):
+                        if isinstance(value, dict):
+                            value = value.get("displayValue", value.get("value"))
+                        if isinstance(value, bool) or value is None:
+                            return None
+                        text_value = str(value).strip()
+                        if not re.fullmatch(r"\d{1,2}", text_value):
+                            return None
+                        return int(text_value)
+                    home_goals, away_goals = verified_goal(hs), verified_goal(ass)
+                    if (ht.get("displayName") and at.get("displayName") and
+                            home_goals is not None and away_goals is not None and st == "post"):
+                        parsed.append({"home": ht.get("displayName"), "away": at.get("displayName"),
+                                       "score": str(home_goals) + " - " + str(away_goals), "date": (ev.get("date") or "")[:10]})
+                return parsed
+            except (requests.RequestException, ValueError): return []
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = {pool.submit(get_schedule, tid): tid for tid in team_ids if tid}
+            for future in as_completed(futures): schedules[futures[future]] = future.result()
+        all_recent = []
+        for tid in team_ids:
+            all_recent.extend(schedules.get(tid, []))
+        # de-duplicate schedules and retain most recent completed games
+        seen = set(); unique = []
+        for item in sorted(all_recent, key=lambda x: x.get("date", ""), reverse=True):
+            key = (item["date"], item["home"], item["away"], item["score"])
+            if key not in seen: seen.add(key); unique.append(item)
+        result["recent"] = unique[:20]
+        home_norm = re.sub(r"[^a-z0-9]", "", result["home"].lower())
+        away_norm = re.sub(r"[^a-z0-9]", "", result["away"].lower())
+        result["h2h"] = [m for m in unique if
+                         (re.sub(r"[^a-z0-9]", "", m["home"].lower()) == home_norm and re.sub(r"[^a-z0-9]", "", m["away"].lower()) == away_norm) or
+                         (re.sub(r"[^a-z0-9]", "", m["home"].lower()) == away_norm and re.sub(r"[^a-z0-9]", "", m["away"].lower()) == home_norm)][:10]
+        def form_for(team_name, items):
+            target = re.sub(r"[^a-z0-9]", "", team_name.lower())
+            w = d = l = gf = ga = played = 0
+            team_games = []
+            form_rows = []
+            for m in items:
+                hname = re.sub(r"[^a-z0-9]", "", m["home"].lower()); aname = re.sub(r"[^a-z0-9]", "", m["away"].lower())
+                if target not in (hname, aname): continue
+                team_games.append((hname, aname, m))
+            # Use each team's own ten latest verified completed results.
+            team_games.sort(key=lambda row: row[2].get("date", ""), reverse=True)
+            for hname, aname, m in team_games[:10]:
+                try: hg, ag = [int(x.strip()) for x in m["score"].split("-")]
+                except (ValueError, AttributeError): continue
+                scored, conceded = (hg, ag) if hname == target else (ag, hg)
+                gf += scored; ga += conceded; played += 1
+                if scored > conceded: w += 1; outcome = "W"
+                elif scored == conceded: d += 1; outcome = "D"
+                else: l += 1; outcome = "L"
+                opponent = m["away"] if hname == target else m["home"]
+                form_rows.append({"result": outcome, "opponent": opponent, "score": m["score"], "date": m.get("date", "")})
+            return {"team": team_name, "played": played, "wins": w, "draws": d, "losses": l,
+                    "gf": gf, "ga": ga, "avg_gf": round(gf / played, 2) if played else "—", "form": form_rows}
+        result["comparison"] = [form_for(result["home"], unique), form_for(result["away"], unique)]
+
+        # UPDATE 66: ESPN may return HTTP 200 while its team schedule endpoints
+        # provide empty lists (for example, 403 responses hidden by get_schedule).
+        # In that case, use the verified SFAI archive as a fallback as well.
+        if section in ("h2h", "comparison") and (
+            (section == "h2h" and not result.get("h2h")) or
+            (section == "comparison" and (not result.get("recent") or not any(
+                int(x.get("played") or 0) for x in result.get("comparison", [])
+            )))
+        ):
+            local_home = (request.args.get("home") or result.get("home") or "").strip()
+            local_away = (request.args.get("away") or result.get("away") or "").strip()
+            local_league = (request.args.get("league") or result.get("league") or "").strip()
+            if local_home and local_away:
+                local = _sfai_local_h2h(local_home, local_away, local_league)
+                # Always expose archive diagnostics, including an empty archive,
+                # so the UI can distinguish "no meetings" from "no import".
+                result["archive_checked"] = True
+                result["archive_league"] = local.get("league_code", "")
+                result["archive_league_matches"] = local.get("league_archive_count", 0)
+                result["archive_matches"] = local.get("archive_count", 0)
+                result["data_source"] = "ESPN + SFAI LOCAL ARCHIVE CHECK"
+                if not local.get("h2h"):
+                    result["note"] = (
+                        "SFAI checked its local verified-results archive for league "
+                        + str(local.get("league_code") or "(league not resolved)")
+                        + ". Archived league matches: "
+                        + str(local.get("league_archive_count", 0))
+                        + ". No previous meeting is shown unless a verified score is found."
+                    )
+                if local.get("h2h") and not result.get("h2h"):
+                    result["h2h"] = local["h2h"]
+                if local.get("recent") and not result.get("recent"):
+                    result["recent"] = local["recent"]
+                if local.get("comparison") and (
+                    not result.get("comparison") or
+                    not any(int(x.get("played") or 0) for x in result.get("comparison", []))
+                ):
+                    result["comparison"] = local["comparison"]
+                if local.get("h2h") or local.get("recent") or any(
+                    int(x.get("played") or 0) for x in local.get("comparison", [])
+                ):
+                    result["data_source"] = "SFAI LOCAL ARCHIVE + ESPN"
+                    result["archive_matches"] = local.get("archive_count", 0)
+                    result["archive_league"] = local.get("league_code", "")
+                    result["archive_league_matches"] = local.get("league_archive_count", 0)
+                    result["note"] = "ESPN match details are combined with SFAI's local archive. Only explicit numeric scores are accepted; missing results are not estimated."
+        _sfai_mc_cache_put(cache_key, result)
+        response = jsonify(result)
+        response.headers["X-SFAI-Cache"] = "MISS"
+        return response
+    except (requests.RequestException, ValueError, KeyError) as exc:
+        # UPDATE 65: when ESPN is blocked, serve H2H and form from SFAI's own
+        # persistent archive, importing only verified public historical scores.
+        if section in ("h2h", "comparison"):
+            local_home = request.args.get("home", "").strip()
+            local_away = request.args.get("away", "").strip()
+            local_league = request.args.get("league", "").strip()
+            local = _sfai_local_h2h(local_home, local_away, local_league)
+            if local_home and local_away:
+                fallback = {"event_id": event_id, "home": local_home, "away": local_away,
+                            "h2h": local.get("h2h", []), "recent": local.get("recent", []),
+                            "comparison": local.get("comparison", []), "statistics": [],
+                            "events": [], "lineups": [],
+                            "note": "H2H and team form are calculated from SFAI's local historical results archive. Source: OpenFootball imports; no results are fabricated.",
+                            "data_source": "SFAI LOCAL ARCHIVE", "archive_matches": local.get("archive_count", 0),
+                            "archive_league": local.get("league_code", ""),
+                            "archive_league_matches": local.get("league_archive_count", 0)}
+                _sfai_mc_cache_put(cache_key, fallback)
+                response = jsonify(fallback)
+                response.headers["X-SFAI-Cache"] = "SFAI-ARCHIVE"
+                return response
+        stale_payload, _ = _sfai_mc_cache_get(cache_key, SFAI_MATCH_CENTER_CACHE_STALE)
+        if stale_payload is not None:
+            response = jsonify({**stale_payload, "cache_warning": "Showing the last successful verified match data while the provider is unavailable."})
+            response.headers["X-SFAI-Cache"] = "STALE"
+            return response
+        return jsonify({"error": "Match details are temporarily unavailable.", "detail": str(exc)[:120]}), 502
+
+
+# ============================================================
+# SFAI PLAYER IMAGE ARCHIVE — Wikimedia Commons, verified licenses
+# ============================================================
+def _sfai_player_image_key(name, team):
+    return normalize_team_name(name) + "|" + normalize_team_name(team)
+
+
+def _sfai_commons_player_image(name, team):
+    """Find a clearly attributable, freely licensed Commons photo; never guess identity."""
+    name = str(name or "").strip()
+    team = str(team or "").strip()
+    if len(name) < 5:
+        return None
+    params = {
+        "action": "query", "generator": "search", "gsrnamespace": 6,
+        "gsrsearch": 'filetype:bitmap "' + name + '" football',
+        "gsrlimit": 10, "prop": "imageinfo", "iiprop": "url|extmetadata",
+        "iiurlwidth": 240, "format": "json"
+    }
+    try:
+        response = session.get("https://commons.wikimedia.org/w/api.php",
+                               params=params, timeout=(4, 8))
+        response.raise_for_status()
+        pages = (response.json().get("query") or {}).get("pages") or {}
+    except (requests.RequestException, ValueError, TypeError) as exc:
+        print("SFAI Commons image lookup unavailable:", name, str(exc)[:100])
+        return None
+    tokens = [x for x in re.findall(r"[a-z0-9]+", name.lower()) if len(x) > 2]
+    team_tokens = [x for x in re.findall(r"[a-z0-9]+", team.lower()) if len(x) > 3]
+    for page in pages.values():
+        if not isinstance(page, dict):
+            continue
+        info_list = page.get("imageinfo") or []
+        if not info_list:
+            continue
+        info = info_list[0]
+        meta = info.get("extmetadata") or {}
+        title = html.unescape(str(page.get("title") or ""))
+        description = str((meta.get("ImageDescription") or {}).get("value") or "")
+        searchable = re.sub(r"<[^>]+>", " ", html.unescape(title + " " + description)).lower()
+        # Require every meaningful name token; for one-token names also require a team token.
+        if not tokens or not all(token in searchable for token in tokens):
+            continue
+        if len(tokens) == 1 and team_tokens and not any(token in searchable for token in team_tokens):
+            continue
+        license_name = str((meta.get("LicenseShortName") or {}).get("value") or "").strip()
+        license_lower = license_name.lower()
+        allowed = (("cc0" in license_lower or "cc by" in license_lower or
+                    "public domain" in license_lower or "pd-" in license_lower)
+                   and "nc" not in license_lower and "nd" not in license_lower)
+        if not allowed:
+            continue
+        image_url = info.get("thumburl") or info.get("url") or ""
+        file_page = info.get("descriptionurl") or ""
+        if not image_url.startswith("https://upload.wikimedia.org/") or not file_page.startswith("https://commons.wikimedia.org/"):
+            continue
+        artist = str((meta.get("Artist") or {}).get("value") or "").strip()
+        artist = re.sub(r"<[^>]+>", " ", html.unescape(artist))[:180]
+        license_url = str((meta.get("LicenseUrl") or {}).get("value") or "").strip()
+        return {"image_url": image_url, "file_page": file_page, "artist": artist,
+                "license": license_name, "license_url": license_url}
+    return None
+
+
+@app.route("/api/sfai/player-images", methods=["POST"])
+def api_sfai_player_images():
+    """Resolve up to 24 player photos with attribution; cached misses avoid repeat queries."""
+    payload = request.get_json(silent=True) or {}
+    players = payload.get("players") or []
+    if not isinstance(players, list):
+        return jsonify({"images": []}), 400
+    players = [x for x in players[:24] if isinstance(x, dict)]
+    _sfai_archive_init()
+    conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=10)
+    try:
+        now = time.time()
+        output = [None] * len(players)
+        pending = []
+        for index, player in enumerate(players):
+            name, team = str(player.get("name") or "").strip()[:120], str(player.get("team") or "").strip()[:120]
+            key = _sfai_player_image_key(name, team)
+            row = conn.execute("SELECT image_url,file_page,artist,license,license_url,checked_at FROM player_images WHERE player_key=?", (key,)).fetchone()
+            if row and now - float(row[5] or 0) < 30 * 86400:
+                if row[0]:
+                    output[index] = {"image_url": row[0], "file_page": row[1], "artist": row[2], "license": row[3], "license_url": row[4]}
+            else:
+                pending.append((index, key, name, team))
+    finally:
+        conn.close()
+    def lookup(item):
+        index, key, name, team = item
+        return index, key, name, team, _sfai_commons_player_image(name, team)
+    resolved = []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(lookup, item) for item in pending]
+        for future in as_completed(futures):
+            try:
+                resolved.append(future.result())
+            except Exception as exc:
+                print("SFAI player image worker error:", str(exc)[:100])
+    if resolved:
+        conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=10)
+        try:
+            for index, key, name, team, item in resolved:
+                item = item or {}
+                conn.execute("""INSERT INTO player_images
+                    (player_key,player_name,team_name,image_url,file_page,artist,license,license_url,checked_at)
+                    VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(player_key) DO UPDATE SET
+                    player_name=excluded.player_name,team_name=excluded.team_name,
+                    image_url=excluded.image_url,file_page=excluded.file_page,artist=excluded.artist,
+                    license=excluded.license,license_url=excluded.license_url,checked_at=excluded.checked_at""",
+                    (key,name,team,item.get("image_url",""),item.get("file_page",""),item.get("artist",""),
+                     item.get("license",""),item.get("license_url",""),now))
+                if item:
+                    output[index] = item
+            conn.commit()
+        finally:
+            conn.close()
+    return jsonify({"images": output, "source": "Wikimedia Commons", "license_verified": True})
+
+
+# Short-lived live-score cache: keep the last successful provider response available
+# during brief network interruptions. Cache is process-local and never fabricates scores.
+SFAI_LIVE_CACHE = {"payload": None, "saved_at": 0.0}
+SFAI_LIVE_CACHE_LOCK = threading.Lock()
+SFAI_LIVE_CACHE_TTL = 20
+SFAI_API_FOOTBALL_LIVE_CACHE_TTL = max(60, int(os.getenv("SFAI_API_FOOTBALL_LIVE_CACHE_TTL", "900")))
+SFAI_LIVE_CACHE_STALE_MAX = 240
 
 @app.route("/live")
 def live():
@@ -7430,97 +8481,204 @@ def live():
 
 @app.route("/api/live")
 def api_live():
+    """Return verified live scores. Prefer API-Football when configured; ESPN is fallback."""
+    now = time.time()
 
-    url = (
-        "https://site.api.espn.com/apis/site/v2/"
-        "sports/soccer/all/scoreboard"
-    )
-
-    try:
-
-        response = requests.get(url, timeout=15)
-        response.raise_for_status()
-
-        payload = response.json()
-        matches = []
-
-        for event in payload.get("events", []):
-
-            competitions = event.get("competitions", [])
-
-            if not competitions:
-                continue
-
-            competition = competitions[0]
-            competitors = competition.get("competitors", [])
-
-            home = next(
-                (
-                    item for item in competitors
-                    if item.get("homeAway") == "home"
-                ),
-                {}
-            )
-
-            away = next(
-                (
-                    item for item in competitors
-                    if item.get("homeAway") == "away"
-                ),
-                {}
-            )
-
-            status = (
-                (competition.get("status") or {}).get("type")
-                or {}
-            )
-
-            matches.append({
-
-                "id": str(event.get("id") or ""),
-                "league": (
-                    (event.get("season") or {}).get("name")
-                    or "Football"
-                ),
-
-                "home": (
-                    (home.get("team") or {}).get("displayName")
-                    or "Home"
-                ),
-
-                "away": (
-                    (away.get("team") or {}).get("displayName")
-                    or "Away"
-                ),
-
-                "home_score": home.get("score", "-"),
-                "away_score": away.get("score", "-"),
-                "home_logo": (home.get("team") or {}).get("logo") or "",
-                "away_logo": (away.get("team") or {}).get("logo") or "",
-                "league": (event.get("name") or (event.get("season") or {}).get("name") or "Football"),
-                "date": event.get("date") or "",
-
-                "status": (
-                    status.get("shortDetail")
-                    or status.get("detail")
-                    or "Scheduled"
-                ),
-
-                "state": status.get("state", "pre")
-
+    with SFAI_LIVE_CACHE_LOCK:
+        cached = SFAI_LIVE_CACHE.get("payload")
+        saved_at = float(SFAI_LIVE_CACHE.get("saved_at") or 0)
+        cached_provider = (cached or {}).get("provider", "ESPN")
+        cache_ttl = (
+            SFAI_API_FOOTBALL_LIVE_CACHE_TTL
+            if cached_provider == "API-Football"
+            else SFAI_LIVE_CACHE_TTL
+        )
+        if cached is not None and now - saved_at <= cache_ttl:
+            return jsonify({
+                **cached, "cached": True, "stale": False,
+                "updated_at": datetime.fromtimestamp(saved_at, timezone.utc).isoformat(),
+                "next_provider_refresh_seconds": max(0, int(cache_ttl - (now - saved_at)))
             })
 
+    provider_errors = []
+
+    # UPDATE 64: API-Football is the primary live-score source when its key is set.
+    # Its free tier is limited to 100 requests/day, so cache for 15 minutes by default.
+    if API_FOOTBALL_KEY:
+        try:
+            response = requests.get(
+                "https://v3.football.api-sports.io/fixtures",
+                params={"live": "all"},
+                headers={"x-apisports-key": API_FOOTBALL_KEY, "Accept": "application/json"},
+                timeout=(5, 12)
+            )
+            response.raise_for_status()
+            payload = response.json()
+            api_errors = payload.get("errors") if isinstance(payload, dict) else None
+            if api_errors:
+                raise ValueError("API-Football returned errors: " + str(api_errors)[:220])
+            if not isinstance(payload, dict) or not isinstance(payload.get("response", []), list):
+                raise ValueError("API-Football returned an unexpected response format.")
+
+            matches = []
+            for item in payload.get("response", []) or []:
+                try:
+                    fixture = item.get("fixture") or {}
+                    league = item.get("league") or {}
+                    teams = item.get("teams") or {}
+                    goals = item.get("goals") or {}
+                    status = fixture.get("status") or {}
+                    fixture_id = fixture.get("id")
+                    home = teams.get("home") or {}
+                    away = teams.get("away") or {}
+                    if not fixture_id or not home.get("name") or not away.get("name"):
+                        continue
+
+                    short_status = str(status.get("short") or "LIVE").upper()
+                    elapsed = status.get("elapsed")
+                    live_statuses = {"1H", "HT", "2H", "ET", "BT", "P", "LIVE"}
+                    if elapsed is not None and short_status in live_statuses:
+                        status_label = f"{short_status} · {elapsed}'"
+                    else:
+                        status_label = status.get("long") or short_status
+
+                    matches.append({
+                        "id": str(fixture_id),
+                        "league": league.get("name") or "Football",
+                        "home": home.get("name") or "Home",
+                        "away": away.get("name") or "Away",
+                        "home_score": goals.get("home") if goals.get("home") is not None else "-",
+                        "away_score": goals.get("away") if goals.get("away") is not None else "-",
+                        "home_logo": home.get("logo") or "",
+                        "away_logo": away.get("logo") or "",
+                        "date": fixture.get("date") or "",
+                        "status": status_label,
+                        "state": "in" if short_status in live_statuses else "pre",
+                        "provider": "API-Football"
+                    })
+                except (AttributeError, TypeError, ValueError):
+                    continue
+
+            fresh = {"matches": matches, "provider": "API-Football"}
+            with SFAI_LIVE_CACHE_LOCK:
+                SFAI_LIVE_CACHE["payload"] = fresh
+                SFAI_LIVE_CACHE["saved_at"] = now
+            return jsonify({
+                **fresh, "cached": False, "stale": False,
+                "updated_at": datetime.fromtimestamp(now, timezone.utc).isoformat(),
+                "next_provider_refresh_seconds": SFAI_API_FOOTBALL_LIVE_CACHE_TTL
+            })
+        except (requests.RequestException, ValueError, TypeError) as exc:
+            provider_errors.append("API-Football: " + str(exc)[:220])
+
+    # ESPN fallback is retained for deployments without an API-Football key.
+    scoreboard_urls = [
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard",
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard",
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/scoreboard",
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/ger.1/scoreboard",
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/scoreboard",
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/fra.1/scoreboard",
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/por.1/scoreboard",
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/ned.1/scoreboard",
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard",
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.europa/scoreboard",
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/usa.1/scoreboard",
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/bra.1/scoreboard",
+        "https://site.api.espn.com/apis/site/v2/sports/soccer/arg.1/scoreboard",
+    ]
+
+    def fetch_scoreboard(url):
+        response = requests.get(
+            url, timeout=(3, 6),
+            headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0 SFAI/1.0"}
+        )
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data, dict) or not isinstance(data.get("events", []), list):
+            raise ValueError("Unexpected ESPN scoreboard response")
+        return data.get("events", [])
+
+    events = []
+    successful_feeds = 0
+    try:
+        events = fetch_scoreboard(scoreboard_urls[0])
+        successful_feeds = 1
+    except (requests.RequestException, ValueError, TypeError) as exc:
+        provider_errors.append("ESPN aggregate: " + str(exc)[:160])
+
+    if not events:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futures = [pool.submit(fetch_scoreboard, url) for url in scoreboard_urls[1:]]
+            for future in as_completed(futures):
+                try:
+                    batch = future.result()
+                    successful_feeds += 1
+                    events.extend(batch)
+                except (requests.RequestException, ValueError, TypeError) as exc:
+                    if len(provider_errors) < 8:
+                        provider_errors.append("ESPN league: " + str(exc)[:140])
+
+    matches = []
+    seen_ids = set()
+    for event in events:
+        try:
+            event_id = str(event.get("id") or "")
+            competitions = event.get("competitions") or []
+            if not event_id or event_id in seen_ids or not competitions:
+                continue
+            competition = competitions[0]
+            competitors = competition.get("competitors") or []
+            home = next((x for x in competitors if x.get("homeAway") == "home"), {})
+            away = next((x for x in competitors if x.get("homeAway") == "away"), {})
+            home_team, away_team = home.get("team") or {}, away.get("team") or {}
+            status = ((competition.get("status") or {}).get("type") or {})
+            seen_ids.add(event_id)
+            matches.append({
+                "id": event_id,
+                "league": (event.get("season") or {}).get("name") or event.get("name") or "Football",
+                "home": home_team.get("displayName") or "Home",
+                "away": away_team.get("displayName") or "Away",
+                "home_score": home.get("score", "-"),
+                "away_score": away.get("score", "-"),
+                "home_logo": home_team.get("logo") or "",
+                "away_logo": away_team.get("logo") or "",
+                "date": event.get("date") or "",
+                "status": status.get("shortDetail") or status.get("detail") or "Scheduled",
+                "state": status.get("state", "pre"),
+                "provider": "ESPN"
+            })
+        except (AttributeError, TypeError, ValueError):
+            continue
+
+    if successful_feeds:
+        fresh = {"matches": matches, "provider": "ESPN"}
+        with SFAI_LIVE_CACHE_LOCK:
+            SFAI_LIVE_CACHE["payload"] = fresh
+            SFAI_LIVE_CACHE["saved_at"] = now
         return jsonify({
-            "matches": matches
+            **fresh, "cached": False, "stale": False,
+            "updated_at": datetime.fromtimestamp(now, timezone.utc).isoformat(),
+            "feeds_used": successful_feeds
         })
 
-    except (requests.RequestException, ValueError):
-
+    with SFAI_LIVE_CACHE_LOCK:
+        cached = SFAI_LIVE_CACHE.get("payload")
+        saved_at = float(SFAI_LIVE_CACHE.get("saved_at") or 0)
+    if cached is not None and now - saved_at <= 1800:
         return jsonify({
-            "error": "Unable to load ESPN scores right now.",
-            "matches": []
-        }), 502
+            **cached, "cached": True, "stale": True,
+            "updated_at": datetime.fromtimestamp(saved_at, timezone.utc).isoformat(),
+            "warning": "Showing the last verified live-score snapshot; current providers are unavailable."
+        })
 
+    return jsonify({
+        "error": "Live scores are temporarily unavailable.",
+        "matches": [], "cached": False, "stale": False,
+        "provider": "API-Football / ESPN",
+        "api_football_key_configured": bool(API_FOOTBALL_KEY),
+        "detail": provider_errors[:8]
+    }), 502
 
 @app.route("/api/live/<event_id>")
 def api_live_detail(event_id):
@@ -7848,21 +9006,57 @@ def accuracy():
 # UPDATE 44 — GLOBAL AUTOMATED PREDICTION BOARD (additive)
 # UPDATE 45 — GLOBAL COVERAGE + SEASON FALLBACK
 # ============================================================
-SFAI_BOARD_CACHE = {"time": 0, "payload": None}
-SFAI_BOARD_CACHE_SECONDS = 600  # keep board analysis warm between visits
+# UPDATE 54 — PERSISTENT BOARD SNAPSHOT
+# UPDATE 56 — FAST GLOBAL BOARD DATA PIPELINE
+# Keep the last successful board between app restarts so visitors do not
+# see an empty board while the first expensive provider/model refresh runs.
+SFAI_BOARD_CACHE_SECONDS = 600
+SFAI_BOARD_DISK_CACHE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "sfai_global_board_cache.json"
+)
+
+def _sfai_load_board_snapshot():
+    try:
+        with open(SFAI_BOARD_DISK_CACHE, "r", encoding="utf-8") as cache_file:
+            saved = json.load(cache_file)
+        payload = saved.get("payload") if isinstance(saved, dict) else None
+        stamp = float(saved.get("time", 0)) if isinstance(saved, dict) else 0
+        if isinstance(payload, dict) and isinstance(payload.get("predictions"), list):
+            return {"time": stamp, "payload": payload}
+    except (OSError, ValueError, TypeError):
+        pass
+    return {"time": 0, "payload": None}
+
+SFAI_BOARD_CACHE = _sfai_load_board_snapshot()
+
+def _sfai_save_board_snapshot(payload, stamp):
+    temp_path = SFAI_BOARD_DISK_CACHE + ".tmp"
+    try:
+        with open(temp_path, "w", encoding="utf-8") as cache_file:
+            json.dump({"time": stamp, "payload": payload}, cache_file,
+                      ensure_ascii=False, separators=(",", ":"))
+        os.replace(temp_path, SFAI_BOARD_DISK_CACHE)
+    except (OSError, TypeError, ValueError) as exc:
+        print("SFAI board disk-cache save skipped:", str(exc)[:120])
 
 
-def sfai_build_global_board(force=False, limit=24):
-    """Build board forecasts from fixtures with real league/team samples."""
+def _sfai_compute_global_board(force=False, limit=12):
+    """Build board forecasts from fixtures with real league/team samples.
+
+    This is the expensive worker. It must never run in the user's page request.
+    """
     now = time.time()
     if (not force and SFAI_BOARD_CACHE.get("payload") is not None
             and now - SFAI_BOARD_CACHE.get("time", 0) < SFAI_BOARD_CACHE_SECONDS):
         return SFAI_BOARD_CACHE["payload"]
 
     fixtures, fixture_sources = get_upcoming_fixtures(force=force)
-    rows, unavailable = [], 0
-    cap = max(1, min(int(limit), 40))
-    for fixture in fixtures[:cap]:
+    cap = max(1, min(int(limit), 12))
+    selected_fixtures = list(fixtures[:cap])
+
+    def analyse_fixture(fixture):
+        unavailable = 0
         home = str(fixture.get("home") or "").strip()
         away = str(fixture.get("away") or "").strip()
         comp = str(fixture.get("competition_code") or "")
@@ -7873,33 +9067,30 @@ def sfai_build_global_board(force=False, limit=24):
                 "away_logo": fixture.get("away_logo") or "",
                 "fixture_source": fixture.get("source") or "Fixture provider"}
         if not home or not away or not comp:
-            unavailable += 1
-            rows.append(dict(base, status="insufficient_data", message="Fixture is missing team or competition identifiers."))
-            continue
+            return dict(base, status="insufficient_data",
+                        message="Fixture is missing team or competition identifiers."), 1
 
-        # ESPN fixture IDs are not Football-Data team IDs. Never pass them to
-        # form_stats. The current model can safely forecast local fixtures only
-        # when both teams have a matching season sample in the league feed.
+        # ESPN fixture IDs are not Football-Data team IDs. Only verified
+        # league/team history is used for these local-board predictions.
         home_sample = get_unified_team_stats(home, comp)
         away_sample = get_unified_team_stats(away, comp)
         if not home_sample or not away_sample:
-            unavailable += 1
             missing = "both teams" if not home_sample and not away_sample else ("home team" if not home_sample else "away team")
-            rows.append(dict(base, status="insufficient_data",
-                             message=f"Verified recent league data is not available for the {missing}; prediction withheld."))
-            continue
+            return dict(base, status="insufficient_data",
+                        message=f"Verified recent league data is not available for the {missing}; prediction withheld."), 1
 
         result, error = predict("local-board-home", "local-board-away",
                                 competition=comp, home_name=home,
                                 away_name=away, use_openfootball=True)
         if not result:
-            unavailable += 1
-            rows.append(dict(base, status="insufficient_data", message=str(error or "Prediction could not be calculated.")[:180]))
-            continue
+            return dict(base, status="insufficient_data",
+                        message=str(error or "Prediction could not be calculated.")[:180]), 1
 
         def pct(value):
-            try: return round(float(value) * 100, 1)
-            except (TypeError, ValueError): return None
+            try:
+                return round(float(value) * 100, 1)
+            except (TypeError, ValueError):
+                return None
 
         markets = {"Over 1.5": pct(result.get("over15")),
                    "Over 2.5": pct(result.get("over25")),
@@ -7911,11 +9102,9 @@ def sfai_build_global_board(force=False, limit=24):
         dc = result.get("double_chance") or {}
         home_played = int(result.get("home_played", 0) or 0)
         away_played = int(result.get("away_played", 0) or 0)
-        sample_total = home_played + away_played
-        # Quality label measures evidence availability, not probability of winning.
         quality = "STRONG DATA" if min(home_played, away_played) >= 8 else "LIMITED DATA" if min(home_played, away_played) >= 4 else "LOW SAMPLE"
         risk = "LOWER MODEL RISK" if min(home_played, away_played) >= 8 and strongest[1] is not None and strongest[1] >= 70 else "CAUTION" if min(home_played, away_played) < 5 or (strongest[1] is not None and strongest[1] < 60) else "MODERATE"
-        rows.append(dict(base, status="predicted",
+        return dict(base, status="predicted",
             source=", ".join(result.get("data_sources") or []) or "OpenFootball league results",
             home_xg=round(float(result.get("home_xg", 0)), 2),
             away_xg=round(float(result.get("away_xg", 0)), 2),
@@ -7928,7 +9117,17 @@ def sfai_build_global_board(force=False, limit=24):
                     "season_fallback": bool(home_sample.get("data_fallback") or away_sample.get("data_fallback"))},
             strongest_market=strongest[0], strongest_market_probability=strongest[1],
             evidence_quality=quality, risk_flag=risk,
-            data_quality="Based on available league-season data; model estimate, not a guarantee"))
+            data_quality="Based on available league-season data; model estimate, not a guarantee"), 0
+
+    # Process independent fixtures concurrently. map() preserves the original
+    # kickoff order in the final board while avoiding serial provider waits.
+    rows, unavailable = [], 0
+    worker_count = min(6, max(1, len(selected_fixtures)))
+    if selected_fixtures:
+        with ThreadPoolExecutor(max_workers=worker_count) as board_pool:
+            for row, missing_count in board_pool.map(analyse_fixture, selected_fixtures):
+                rows.append(row)
+                unavailable += missing_count
 
     predicted = [x for x in rows if x.get("status") == "predicted"]
     opportunities = sorted([x for x in predicted if x.get("strongest_market_probability") is not None and x["strongest_market_probability"] >= 65],
@@ -7948,7 +9147,70 @@ def sfai_build_global_board(force=False, limit=24):
         "coverage_note": "The board checks supported league feeds across a 14-day fixture window. Predictions require verified team samples; current-season data is preferred, with previous-season fallback clearly labelled.",
         "notice": "Probabilities are statistical model estimates, not guarantees. Evidence quality describes data coverage, not certainty of an outcome."}
     SFAI_BOARD_CACHE.update({"time": now, "payload": payload})
+    _sfai_save_board_snapshot(payload, now)
     return payload
+
+
+# UPDATE 53 — INSTANT GLOBAL BOARD (stale-while-revalidate)
+# The page/API returns cached data immediately. A daemon worker refreshes data
+# in the background, so cold starts and slow providers never block navigation.
+SFAI_BOARD_REFRESH_LOCK = threading.Lock()
+SFAI_BOARD_REFRESH_STATE = {"running": False, "last_error": None}
+
+
+def _sfai_global_board_refresh_worker(force=False, limit=12):
+    try:
+        _sfai_compute_global_board(force=force, limit=limit)
+        SFAI_BOARD_REFRESH_STATE["last_error"] = None
+    except Exception as exc:
+        SFAI_BOARD_REFRESH_STATE["last_error"] = str(exc)[:180]
+    finally:
+        with SFAI_BOARD_REFRESH_LOCK:
+            SFAI_BOARD_REFRESH_STATE["running"] = False
+
+
+def sfai_build_global_board(force=False, limit=12):
+    """Return instantly; schedule slow fixture/statistics work off-request."""
+    now = time.time()
+    cached = SFAI_BOARD_CACHE.get("payload")
+    age = now - SFAI_BOARD_CACHE.get("time", 0)
+    fresh = cached is not None and age < SFAI_BOARD_CACHE_SECONDS
+
+    # Normal visits use fresh cache. Force refresh bypasses freshness but still
+    # serves the last known snapshot while the replacement is being calculated.
+    should_refresh = force or not fresh
+    if should_refresh:
+        with SFAI_BOARD_REFRESH_LOCK:
+            if not SFAI_BOARD_REFRESH_STATE["running"]:
+                SFAI_BOARD_REFRESH_STATE["running"] = True
+                worker = threading.Thread(
+                    target=_sfai_global_board_refresh_worker,
+                    kwargs={"force": bool(force), "limit": max(1, min(int(limit), 12))},
+                    daemon=True,
+                    name="sfai-global-board-refresh"
+                )
+                worker.start()
+
+    if cached is not None:
+        # Copy top-level fields so request-specific status never mutates cache.
+        response = dict(cached)
+        response["loading"] = bool(should_refresh and SFAI_BOARD_REFRESH_STATE["running"])
+        response["stale"] = bool(age >= SFAI_BOARD_CACHE_SECONDS)
+        response["refreshing"] = bool(SFAI_BOARD_REFRESH_STATE["running"])
+        return response
+
+    # First-ever visit: return a lightweight valid payload immediately.
+    return {
+        "generated_at": None, "fixture_count": 0, "checked_count": 0,
+        "predicted_count": 0, "insufficient_data_count": 0,
+        "fixture_sources": [], "predictions": [], "best_market_opportunities": [],
+        "market_averages": {"Over 1.5": None, "Over 2.5": None, "Over 3.5": None, "BTTS": None},
+        "strong_data_count": 0, "caution_count": 0,
+        "coverage_note": "Global match data is being prepared in the background.",
+        "notice": "The board is opening instantly. Verified fixtures and forecasts will appear automatically.",
+        "loading": bool(SFAI_BOARD_REFRESH_STATE["running"]), "stale": False,
+        "refreshing": bool(SFAI_BOARD_REFRESH_STATE["running"])
+    }
 
 
 @app.route("/smart-board")
@@ -7962,10 +9224,11 @@ def sfai_global_board_page():
     <div class="section"><h2>📊 GLOBAL BOARD ANALYSIS</h2><div class="analysis-grid"><div class="analysis"><span class="muted">Strong data</span><b id="strong">—</b></div><div class="analysis"><span class="muted">Caution flags</span><b id="caution">—</b></div><div class="analysis"><span class="muted">Avg Over 1.5</span><b id="avg15">—</b></div><div class="analysis"><span class="muted">Avg BTTS</span><b id="avgBtts">—</b></div></div><div id="best" class="muted">Analysing verified match samples…</div></div>
     <div class="section"><h2>🌍 GLOBAL MATCH PREDICTIONS</h2><div class="filters"><input id="search" placeholder="Search team or league" oninput="renderMatches()"><select id="league" onchange="renderMatches()"><option value="">All leagues</option></select></div><div id="matches"></div><p><button id="more" class="btn" onclick="showMore()" hidden>LOAD MORE MATCHES</button></p></div><p class="muted" id="notice"></p></div><div class="bottom"><a href="/">⌂ HOME</a><a href="/fixtures">FIXTURES</a><a href="/accuracy">ANALYTICS</a><a href="/profile">PROFILE</a></div>
     <script>let boardRows=[],shown=12;const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    async function loadBoard(force=false){$('stamp').textContent='Updating global analysis…';try{const r=await fetch('/api/smart-board?limit=40'+(force?'&refresh=1':''));const d=await r.json();if(!r.ok)throw Error(d.error||'Board unavailable');boardRows=d.predictions||[];shown=12;$('fixtures').textContent=d.fixture_count;$('predicted').textContent=d.predicted_count;$('missing').textContent=d.insufficient_data_count;$('strong').textContent=d.strong_data_count;$('caution').textContent=d.caution_count;$('avg15').textContent=d.market_averages['Over 1.5']==null?'—':d.market_averages['Over 1.5']+'%';$('avgBtts').textContent=d.market_averages.BTTS==null?'—':d.market_averages.BTTS+'%';$('stamp').textContent='Updated '+new Date(d.generated_at).toLocaleString()+' · Sources: '+(d.fixture_sources||[]).join(', ');$('notice').textContent=d.notice+' '+d.coverage_note;
+    async function loadBoard(force=false){$('stamp').textContent=force?'Refreshing analysis in background…':'Loading latest board snapshot…';try{const r=await fetch('/api/smart-board?limit=12'+(force?'&refresh=1':''),{headers:{'Accept':'application/json'},cache:'no-store',signal:AbortSignal.timeout(15000)});const d=await r.json();if(!r.ok)throw Error(d.error||'Board unavailable');boardRows=d.predictions||[];shown=12;$('fixtures').textContent=d.fixture_count??'—';$('predicted').textContent=d.predicted_count??'—';$('missing').textContent=d.insufficient_data_count??'—';$('strong').textContent=d.strong_data_count??'—';$('caution').textContent=d.caution_count??'—';$('avg15').textContent=d.market_averages['Over 1.5']==null?'—':d.market_averages['Over 1.5']+'%';$('avgBtts').textContent=d.market_averages.BTTS==null?'—':d.market_averages.BTTS+'%';$('stamp').textContent=d.generated_at?'Updated '+new Date(d.generated_at).toLocaleString()+' · Sources: '+(d.fixture_sources||[]).join(', '):(d.loading?'Preparing verified global fixtures…':'Waiting for board data…');$('notice').textContent=d.notice+' '+d.coverage_note;
     const leagues=[...new Set(boardRows.map(x=>x.league).filter(Boolean))].sort();$('league').innerHTML='<option value="">All leagues ('+leagues.length+')</option>'+leagues.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');
-    $('best').innerHTML=(d.best_market_opportunities||[]).map(x=>'<div class="op">'+esc(x.home)+' vs '+esc(x.away)+' · <b class="gold">'+esc(x.strongest_market)+'</b> '+esc(x.strongest_market_probability)+'% <span class="tag">'+esc(x.evidence_quality)+'</span></div>').join('')||'<div class="muted">No market currently passes the board screening threshold. This is not a recommendation to force a selection.</div>';renderMatches();
-    }catch(e){$('stamp').textContent='Board error: '+e.message}}
+    $('best').innerHTML=(d.best_market_opportunities||[]).map(x=>'<div class="op">'+esc(x.home)+' vs '+esc(x.away)+' · <b class="gold">'+esc(x.strongest_market)+'</b> '+esc(x.strongest_market_probability)+'% <span class="tag">'+esc(x.evidence_quality)+'</span></div>').join('')|| (d.loading?'<div class="muted">Preparing the first verified analysis. This panel will update automatically.</div>':'<div class="muted">No market currently passes the board screening threshold. This is not a recommendation to force a selection.</div>');renderMatches();
+      if(d.loading||d.refreshing){setTimeout(()=>loadBoard(false),3000)}
+    }catch(e){$('stamp').textContent='Board connection interrupted. Tap Refresh analysis to retry.';$('notice').textContent='The board could not refresh right now. Your other SFAI pages remain available.'}}
     function renderMatches(){const q=$('search').value.toLowerCase(),league=$('league').value;const list=boardRows.filter(x=>(!league||x.league===league)&&(!q||(x.home+' '+x.away+' '+x.league).toLowerCase().includes(q)));const view=list.slice(0,shown);$('matches').innerHTML=view.map(x=>{if(x.status!=='predicted')return '<div class="match"><b>'+esc(x.home)+' vs '+esc(x.away)+'</b><p class="muted">'+esc(x.league)+' · <span class="warn">DATA NEEDED</span> · '+esc(x.message)+'</p></div>';return '<div class="match"><div class="muted">'+esc(x.league)+' · '+esc(x.date||'Kickoff TBC')+'</div><div class="teams"><span>'+(x.home_logo?'<img src="'+esc(x.home_logo)+'">':'')+esc(x.home)+'</span><span class="gold">VS</span><span>'+(x.away_logo?'<img src="'+esc(x.away_logo)+'">':'')+esc(x.away)+'</span></div><div class="grid"><div class="metric">HOME<b>'+x.probabilities.home+'%</b></div><div class="metric">DRAW<b>'+x.probabilities.draw+'%</b></div><div class="metric">AWAY<b>'+x.probabilities.away+'%</b></div><div class="metric">xG<b>'+x.home_xg+' – '+x.away_xg+'</b></div>'+Object.entries(x.markets).map(([k,v])=>'<div class="metric">'+esc(k)+'<b>'+(v==null?'—':v+'%')+'</b></div>').join('')+'</div><p><span class="tag">'+esc(x.evidence_quality)+'</span><span class="tag '+(x.risk_flag==='CAUTION'?'risk':'')+'">'+esc(x.risk_flag)+'</span><span class="tag">Samples '+x.sample.home_matches+'/'+x.sample.away_matches+'</span>'+(x.sample.season_fallback?'<span class="tag warn">PREVIOUS-SEASON DATA</span>':'')+'</p><p class="muted">Best market: '+esc(x.strongest_market||'—')+' '+esc(x.strongest_market_probability??'—')+'% · Double chance 1X '+esc(x.double_chance['1X']??'—')+'% / X2 '+esc(x.double_chance.X2??'—')+'% · Top score '+(x.top_score?esc(x.top_score.home)+'-'+esc(x.top_score.away)+' ('+esc(x.top_score.probability)+'%)':'—')+'</p><p class="muted">Source: '+esc(x.source)+'</p></div>'}).join('')||'<p class="muted">No fixtures match this filter.</p>';$('more').hidden=view.length>=list.length;$('more').textContent='LOAD MORE ('+(list.length-view.length)+')';}
     function showMore(){shown+=12;renderMatches()}loadBoard();setInterval(()=>loadBoard(false),300000);</script></body></html>''' 
 
@@ -7974,10 +9237,426 @@ def sfai_global_board_page():
 def sfai_global_board_api():
     force = request.args.get("refresh") == "1"
     try:
-        limit = request.args.get("limit", 24, type=int)
-        return jsonify(sfai_build_global_board(force=force, limit=max(1, min(limit, 40))))
+        limit = request.args.get("limit", 12, type=int)
+        return jsonify(sfai_build_global_board(force=force, limit=max(1, min(limit, 12))))
     except Exception as exc:
         return jsonify({"error": "Global board temporarily unavailable", "detail": str(exc)[:180]}), 503
+
+
+
+# ============================================================
+# UPDATE 70 — SFAI FOOTBALL DATABASE CORE
+# Additive schema: preserves UPDATE 69 H2H/player-image tables and LIVE routes.
+# External providers are import sources only; SFAI stores verified records locally.
+# ============================================================
+
+SFAI_DB_SCHEMA_VERSION = 1
+
+def sfai_database_core_init():
+    """Create/upgrade SFAI-owned football tables without deleting existing data."""
+    conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=20)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.executescript("""
+        CREATE TABLE IF NOT EXISTS sfai_schema_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS sfai_competitions (
+            competition_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            country TEXT NOT NULL DEFAULT '',
+            tier TEXT NOT NULL DEFAULT '',
+            source_code TEXT NOT NULL DEFAULT '',
+            active INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS sfai_teams (
+            team_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            normalized_name TEXT NOT NULL,
+            country TEXT NOT NULL DEFAULT '',
+            founded INTEGER,
+            crest_url TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_sfai_teams_normalized
+            ON sfai_teams(normalized_name);
+        CREATE TABLE IF NOT EXISTS sfai_players (
+            player_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            normalized_name TEXT NOT NULL,
+            team_id TEXT NOT NULL DEFAULT '',
+            position TEXT NOT NULL DEFAULT '',
+            nationality TEXT NOT NULL DEFAULT '',
+            date_of_birth TEXT NOT NULL DEFAULT '',
+            photo_url TEXT NOT NULL DEFAULT '',
+            photo_source TEXT NOT NULL DEFAULT '',
+            photo_license TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_sfai_players_team
+            ON sfai_players(team_id);
+        CREATE TABLE IF NOT EXISTS sfai_fixtures (
+            fixture_id TEXT PRIMARY KEY,
+            competition_id TEXT NOT NULL DEFAULT '',
+            season TEXT NOT NULL DEFAULT '',
+            match_date TEXT NOT NULL,
+            home_team_id TEXT NOT NULL DEFAULT '',
+            away_team_id TEXT NOT NULL DEFAULT '',
+            home_name TEXT NOT NULL,
+            away_name TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'SCHEDULED',
+            home_goals INTEGER,
+            away_goals INTEGER,
+            source TEXT NOT NULL DEFAULT '',
+            source_ref TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_sfai_fixtures_date
+            ON sfai_fixtures(match_date);
+        CREATE INDEX IF NOT EXISTS idx_sfai_fixtures_comp
+            ON sfai_fixtures(competition_id, season, match_date);
+        CREATE TABLE IF NOT EXISTS sfai_team_stats (
+            team_id TEXT NOT NULL,
+            competition_id TEXT NOT NULL DEFAULT '',
+            season TEXT NOT NULL DEFAULT '',
+            played INTEGER NOT NULL DEFAULT 0,
+            wins INTEGER NOT NULL DEFAULT 0,
+            draws INTEGER NOT NULL DEFAULT 0,
+            losses INTEGER NOT NULL DEFAULT 0,
+            goals_for INTEGER NOT NULL DEFAULT 0,
+            goals_against INTEGER NOT NULL DEFAULT 0,
+            source TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY(team_id, competition_id, season)
+        );
+        CREATE TABLE IF NOT EXISTS sfai_player_stats (
+            player_id TEXT NOT NULL,
+            competition_id TEXT NOT NULL DEFAULT '',
+            season TEXT NOT NULL DEFAULT '',
+            appearances INTEGER NOT NULL DEFAULT 0,
+            starts INTEGER NOT NULL DEFAULT 0,
+            goals INTEGER NOT NULL DEFAULT 0,
+            assists INTEGER NOT NULL DEFAULT 0,
+            yellow_cards INTEGER NOT NULL DEFAULT 0,
+            red_cards INTEGER NOT NULL DEFAULT 0,
+            source TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY(player_id, competition_id, season)
+        );
+        CREATE TABLE IF NOT EXISTS sfai_data_sources (
+            source_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            source_type TEXT NOT NULL DEFAULT 'import',
+            base_url TEXT NOT NULL DEFAULT '',
+            attribution TEXT NOT NULL DEFAULT '',
+            license_note TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS sfai_sync_runs (
+            run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_id TEXT NOT NULL DEFAULT '',
+            entity_type TEXT NOT NULL DEFAULT '',
+            started_at TEXT NOT NULL,
+            finished_at TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'RUNNING',
+            records_seen INTEGER NOT NULL DEFAULT 0,
+            records_added INTEGER NOT NULL DEFAULT 0,
+            records_updated INTEGER NOT NULL DEFAULT 0,
+            records_rejected INTEGER NOT NULL DEFAULT 0,
+            message TEXT NOT NULL DEFAULT ''
+        );
+        """)
+        now = datetime.now().isoformat(timespec="seconds")
+        conn.execute("""INSERT INTO sfai_schema_meta(key,value,updated_at)
+            VALUES('schema_version',?,?)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
+            (str(SFAI_DB_SCHEMA_VERSION), now))
+        conn.execute("""INSERT OR IGNORE INTO sfai_data_sources
+            (source_id,name,source_type,base_url,attribution,license_note,enabled,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?)""",
+            ("openfootball", "OpenFootball", "historical_results",
+             OPENFOOTBALL_BASE,
+             "OpenFootball project; retain source attribution with imported data.",
+             "Check the source repository's current license and terms before redistribution.",
+             1, now, now))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def sfai_database_core_summary():
+    """Return real local row counts; never infer missing records."""
+    sfai_database_core_init()
+    conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=15)
+    try:
+        counts = {}
+        for table in (
+            "sfai_competitions", "sfai_teams", "sfai_players", "sfai_fixtures",
+            "match_results", "sfai_team_stats", "sfai_player_stats",
+            "sfai_data_sources", "sfai_sync_runs"
+        ):
+            counts[table] = int(conn.execute(
+                "SELECT COUNT(*) FROM " + table
+            ).fetchone()[0])
+        counts["database_file"] = os.path.basename(SFAI_FOOTBALL_DB)
+        counts["schema_version"] = SFAI_DB_SCHEMA_VERSION
+        return counts
+    finally:
+        conn.close()
+
+
+@app.route("/api/sfai/database/status")
+@admin_required
+def sfai_database_status_api():
+    try:
+        return jsonify({"ok": True, "database": sfai_database_core_summary()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)[:180]}), 500
+
+
+@app.route("/admin/database")
+@admin_required
+def sfai_database_admin_page():
+    try:
+        stats = sfai_database_core_summary()
+        return render_template_string("""<!doctype html><html><head>
+        <meta name='viewport' content='width=device-width,initial-scale=1'>
+        <title>SFAI Database</title><style>
+        body{background:#071426;color:#eaf4ff;font:15px Arial;padding:20px}
+        main{max-width:760px;margin:auto}table{width:100%;border-collapse:collapse;background:#10243d}
+        td{padding:12px;border-bottom:1px solid #29415e}td:last-child{color:#54d8ff;text-align:right}
+        a{color:#54d8ff}</style></head><body><main><h2>SFAI FOOTBALL DATABASE</h2>
+        <p>Local database inventory · verified stored records only</p><table>
+        {% for key, value in stats.items() %}<tr><td>{{ key }}</td><td>{{ value }}</td></tr>{% endfor %}
+        </table><p><a href='/admin/dashboard'>Back to Admin Dashboard</a></p></main></body></html>""", stats=stats)
+    except Exception as exc:
+        return "Database status unavailable: " + str(exc)[:180], 500
+
+
+# Initialize the additive database schema at startup. Existing UPDATE 69 tables/data remain intact.
+try:
+    sfai_database_core_init()
+except Exception as _sfai_db_core_error:
+    print("SFAI database core initialization deferred:", str(_sfai_db_core_error)[:180])
+
+
+
+# ============================================================
+# UPDATE 71 — SFAI AUTOMATIC FOOTBALL DATA COLLECTOR
+# Imports completed OpenFootball results into SFAI's own normalized tables.
+# Collection is admin-triggered to avoid surprise background traffic on Pydroid.
+# ============================================================
+
+SFAI_COLLECTOR_SEASONS = ("2025-26", "2024-25")
+SFAI_COLLECTOR_MAX_WORKERS = 3
+
+SFAI_COMPETITION_META = {
+    "PL": ("Premier League", "England"), "BL1": ("Bundesliga", "Germany"),
+    "PD": ("La Liga", "Spain"), "SA": ("Serie A", "Italy"),
+    "FL1": ("Ligue 1", "France"), "ELC": ("Championship", "England"),
+    "SAU1": ("Saudi Pro League", "Saudi Arabia"), "SCO1": ("Scottish Premiership", "Scotland"),
+    "PPL": ("Primeira Liga", "Portugal"), "TUR1": ("Süper Lig", "Türkiye"),
+    "EFL1": ("League One", "England"), "EFL2": ("League Two", "England"),
+    "ARG1": ("Primera División", "Argentina"), "BRA1": ("Série A", "Brazil"),
+    "NOR1": ("Eliteserien", "Norway"), "SWE1": ("Allsvenskan", "Sweden"),
+    "KOR1": ("K League 1", "South Korea"), "JPN1": ("J1 League", "Japan"),
+    "ESP2": ("Segunda División", "Spain"), "AUS1": ("A-League", "Australia"),
+    "FAC": ("FA Cup", "England"), "EFL_CUP": ("EFL Cup", "England"),
+    "EL": ("Europa League", "Europe"), "MEX1": ("Liga MX", "Mexico"),
+    "CDR": ("Copa del Rey", "Spain"), "COPPA": ("Coppa Italia", "Italy"),
+    "CDF": ("Coupe de France", "France"), "MLS": ("Major League Soccer", "USA")
+}
+
+def sfai_collector_sync_archive_to_core():
+    """Normalize existing verified archive rows into SFAI's core tables."""
+    _sfai_archive_init()
+    sfai_database_core_init()
+    now = datetime.now().isoformat(timespec="seconds")
+    conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=30)
+    try:
+        source_rows = conn.execute("""
+            SELECT competition, season, match_date, home, away,
+                   home_goals, away_goals, source
+            FROM match_results
+            WHERE home_goals >= 0 AND away_goals >= 0
+            ORDER BY match_date
+        """).fetchall()
+        team_cache = {}
+        teams_added = fixtures_added = comps_added = 0
+        for comp_code, season, match_date, home, away, hg, ag, source_name in source_rows:
+            comp_name, country = SFAI_COMPETITION_META.get(
+                str(comp_code), (str(comp_code), "")
+            )
+            conn.execute("""
+                INSERT INTO sfai_competitions
+                (competition_id,name,country,source_code,active,updated_at)
+                VALUES(?,?,?,?,1,?)
+                ON CONFLICT(competition_id) DO UPDATE SET
+                    name=excluded.name,country=excluded.country,
+                    source_code=excluded.source_code,updated_at=excluded.updated_at
+            """, (str(comp_code), comp_name, country, str(comp_code), now))
+            comps_added += int(conn.execute("SELECT changes()").fetchone()[0] > 0)
+
+            ids = []
+            for team_name in (home, away):
+                normalized = normalize_team_name(team_name)
+                if not normalized:
+                    ids.append("")
+                    continue
+                team_id = "of:" + normalized
+                if team_id not in team_cache:
+                    conn.execute("""
+                        INSERT INTO sfai_teams
+                        (team_id,name,normalized_name,country,source,updated_at)
+                        VALUES(?,?,?,?,?,?)
+                        ON CONFLICT(team_id) DO UPDATE SET
+                            name=excluded.name,normalized_name=excluded.normalized_name,
+                            source=excluded.source,updated_at=excluded.updated_at
+                    """, (team_id, str(team_name), normalized, country, "OpenFootball", now))
+                    team_cache[team_id] = True
+                    teams_added += int(conn.execute("SELECT changes()").fetchone()[0] > 0)
+                ids.append(team_id)
+
+            fixture_id = "of:" + str(uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                "|".join(map(str, (comp_code, season, match_date, home, away)))
+            ))
+            conn.execute("""
+                INSERT INTO sfai_fixtures
+                (fixture_id,competition_id,season,match_date,home_team_id,away_team_id,
+                 home_name,away_name,status,home_goals,away_goals,source,source_ref,updated_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(fixture_id) DO UPDATE SET
+                    home_goals=excluded.home_goals,away_goals=excluded.away_goals,
+                    status='FINISHED',source=excluded.source,updated_at=excluded.updated_at
+            """, (fixture_id, str(comp_code), str(season), str(match_date),
+                  ids[0], ids[1], str(home), str(away), "FINISHED",
+                  int(hg), int(ag), str(source_name), fixture_id, now))
+            fixtures_added += int(conn.execute("SELECT changes()").fetchone()[0] > 0)
+
+        conn.commit()
+        return {
+            "archive_rows_seen": len(source_rows),
+            "teams_inserted_or_updated": teams_added,
+            "fixtures_inserted_or_updated": fixtures_added,
+            "competitions_inserted_or_updated": comps_added
+        }
+    finally:
+        conn.close()
+
+
+def sfai_collector_run(seasons=None):
+    """Fetch a bounded set of public season files, then sync them locally."""
+    sfai_database_core_init()
+    _sfai_archive_init()
+    seasons = tuple(seasons or SFAI_COLLECTOR_SEASONS)
+    tasks = [
+        (league, season)
+        for league in sorted(set(OPENFOOTBALL_COMPETITIONS.values()))
+        for season in seasons
+    ]
+    now = datetime.now().isoformat(timespec="seconds")
+    conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=20)
+    try:
+        cur = conn.execute("""
+            INSERT INTO sfai_sync_runs(source_id,entity_type,started_at,status,message)
+            VALUES('openfootball','match_results',?,'RUNNING',?)
+        """, (now, "Seasons: " + ", ".join(seasons)))
+        run_id = cur.lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+
+    added_total = 0
+    completed = failed = 0
+    errors = []
+    try:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        with ThreadPoolExecutor(max_workers=SFAI_COLLECTOR_MAX_WORKERS) as pool:
+            futures = {
+                pool.submit(_sfai_archive_import_openfootball, league, season, True): (league, season)
+                for league, season in tasks
+            }
+            for future in as_completed(futures):
+                league, season = futures[future]
+                try:
+                    added_total += int(future.result() or 0)
+                    completed += 1
+                except Exception as exc:
+                    failed += 1
+                    if len(errors) < 8:
+                        errors.append(league + "/" + season + ": " + str(exc)[:120])
+
+        sync_stats = sfai_collector_sync_archive_to_core()
+        finish = datetime.now().isoformat(timespec="seconds")
+        conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=20)
+        try:
+            conn.execute("""
+                UPDATE sfai_sync_runs SET finished_at=?,status=?,records_seen=?,
+                    records_added=?,records_rejected=?,message=? WHERE run_id=?
+            """, (finish, "COMPLETED" if failed == 0 else "PARTIAL",
+                  sync_stats["archive_rows_seen"], added_total, failed,
+                  json.dumps({"season_files_ok": completed, "season_files_failed": failed,
+                              "sync": sync_stats, "errors": errors}, ensure_ascii=False),
+                  run_id))
+            conn.commit()
+        finally:
+            conn.close()
+        return {"ok": True, "season_files_total": len(tasks),
+                "season_files_ok": completed, "season_files_failed": failed,
+                "new_archive_rows": added_total, **sync_stats, "errors": errors}
+    except Exception as exc:
+        conn = sqlite3.connect(SFAI_FOOTBALL_DB, timeout=20)
+        try:
+            conn.execute("""UPDATE sfai_sync_runs SET finished_at=?,status='FAILED',
+                message=? WHERE run_id=?""",
+                (datetime.now().isoformat(timespec="seconds"), str(exc)[:500], run_id))
+            conn.commit()
+        finally:
+            conn.close()
+        raise
+
+
+@app.route("/admin/database/collect", methods=["GET", "POST"])
+@admin_required
+def sfai_database_collect_page():
+    if request.method == "POST":
+        try:
+            result = sfai_collector_run()
+            return jsonify(result)
+        except Exception as exc:
+            return jsonify({"ok": False, "error": str(exc)[:240]}), 500
+    return Response("""<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>SFAI Data Collector</title><style>
+    body{background:#071426;color:#eaf4ff;font:15px Arial;padding:20px}main{max-width:720px;margin:auto}
+    button{background:#13bce5;color:#04111e;border:0;border-radius:9px;padding:14px 18px;font-weight:bold}
+    pre{white-space:pre-wrap;background:#10243d;padding:14px;border-radius:9px}
+    a{color:#54d8ff}</style></head><body><main><h2>SFAI AUTOMATIC DATA COLLECTOR</h2>
+    <p>Imports completed match results from the configured OpenFootball competition feeds
+    into SFAI's local SQLite archive and normalized database. This first run covers the
+    2024-25 and 2025-26 season files. It may take several minutes depending on network speed.</p>
+    <button id="run">START DATA COLLECTION</button><pre id="result">Ready. Existing records are preserved.</pre>
+    <p><a href="/admin/database">Database inventory</a> · <a href="/admin/dashboard">Admin dashboard</a></p>
+    <script>
+    document.getElementById('run').onclick=async function(){
+      const b=this, out=document.getElementById('result'); b.disabled=true;
+      b.textContent='COLLECTING...'; out.textContent='Please keep this page open while SFAI imports the season files.';
+      try{const r=await fetch('/admin/database/collect',{method:'POST'});
+      const d=await r.json(); out.textContent=JSON.stringify(d,null,2);
+      b.textContent=d.ok?'COLLECTION FINISHED':'COLLECTION ERROR';}
+      catch(e){out.textContent='Request failed: '+e; b.textContent='RETRY COLLECTION';}
+      b.disabled=false;
+    };
+    </script></main></body></html>""", mimetype="text/html")
+
 
 
 # ============================================================
@@ -7985,6 +9664,13 @@ def sfai_global_board_api():
 # ============================================================
 
 init_analytics()
+
+# Warm the Global Board during server startup, not when the first visitor opens it.
+# A saved snapshot is served immediately; a refresh runs in a daemon worker.
+try:
+    sfai_build_global_board(force=False, limit=12)
+except Exception as _board_warm_error:
+    print("SFAI Global Board warm-up deferred:", str(_board_warm_error)[:160])
 
 if __name__ == "__main__":
 
@@ -7997,3 +9683,8 @@ if __name__ == "__main__":
     )
 
 # UPDATE 45 NOTES: 14-day upcoming fixture horizon; current-season-first team samples with explicit previous-season fallback.
+
+# UPDATE 52 NOTES: Integrates live Global AI Board snapshot into the home dashboard; preserves standalone board and API.
+# UPDATE 54 NOTES: Persistent board snapshot + server-start background warm-up reduce repeat cold-board waits.
+
+# UPDATE 53 NOTES: Global Board now responds instantly using stale-while-revalidate background refresh.
